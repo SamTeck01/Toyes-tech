@@ -15,13 +15,14 @@ const friendly = (msg: string) =>
 
 export const signIn = async (username: string, password: string): Promise<Me> => {
   if (!supabase) throw new Error("The POS isn't connected to the cloud yet.");
-  let user;
+  let r;
   try {
-    user = await signInStaff(username, password);
+    r = await signInStaff(username, password, "pos");
   } catch (e) {
     throw new Error(friendly((e as Error).message));
   }
-  return loadMe(user.id);
+  if (!("user" in r)) throw new Error("Unexpected sign-in step. Try again.");
+  return loadMe(r.user.id);
 };
 
 /** Turn a signed-in account into the POS user. The person who signs in is also the first cashier: no PIN needed. */

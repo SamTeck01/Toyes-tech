@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SkeletonRows } from "@/components/hq/kit";
 import Picker from "@/components/hq/Picker";
 import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
@@ -112,7 +113,7 @@ const HQSales = () => {
       </div>
 
       <section className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(16,16,20,0.04)]">
-        {sales === null ? <p className="p-6 text-sm text-ink/70">Loading…</p> : sales.length === 0 ? <p className="p-10 text-center text-sm text-ink/70">No sales in this period.</p> : (
+        {sales === null ? <SkeletonRows rows={6} /> : sales.length === 0 ? <p className="p-10 text-center text-sm text-ink/70">No sales in this period.</p> : (
           <>
           <ul className="divide-y divide-line md:hidden">
             {sales.map((s) => (

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import { toast } from "sonner";
 import PasswordInput from "@/components/PasswordInput";
 import { Helmet } from "react-helmet-async";
@@ -196,7 +197,7 @@ const PosApp = () => {
   if (!me) return resuming ? <div className="min-h-[100dvh] bg-stone-100" /> : <SignIn />;
   if (!device) return <ChooseStore role={me.role} storeId={me.store_id} />;
   if (!cashier) return <div className="min-h-[100dvh] bg-stone-100" />;
-  return <PosSell device={device} cashier={cashier} me={me} />;
+  return <ErrorBoundary where="pos"><PosSell device={device} cashier={cashier} me={me} /></ErrorBoundary>;
 };
 
 export default PosApp;

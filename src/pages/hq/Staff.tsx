@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SkeletonRows } from "@/components/hq/kit";
 import { confirmAction } from "@/components/Confirm";
 import { Switch } from "@/components/ui/switch";
 import Picker from "@/components/hq/Picker";
@@ -88,7 +89,7 @@ const Staff = () => {
         <button onClick={() => setForm({ full_name: "", username: "", email: "", password: "", role: "cashier", store_id: visibleStores[0]?.id ?? "", pin: "", active: true })} disabled={!visibleStores.length} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(225,20,20,0.3)] transition hover:brightness-110 disabled:opacity-50 disabled:opacity-40">+ Add staff</button>
       </div>
       <section className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(16,16,20,0.04)]">
-        {list === null ? <p className="p-6 text-sm text-ink/70">Loading…</p> : (
+        {list === null ? <SkeletonRows rows={6} /> : (
           <ul className="divide-y divide-line">
             {list.map((s) => (
               <li key={s.id} className="flex items-center gap-3 px-4 py-3">

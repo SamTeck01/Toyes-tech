@@ -3,8 +3,7 @@ import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
 import { useHQ, rpc } from "@/hq/HQContext";
 import { supabase } from "@/lib/supabase";
-import { verifiedFactor, removeTwoStep, requiresTwoStep } from "@/hq/mfa";
-import { SetupStep } from "@/components/hq/TwoStep";
+import { requiresTwoStep } from "@/hq/mfa";
 import { Switch } from "@/components/ui/switch";
 import { ShieldCheck, LogOut } from "@/components/icons";
 import { confirmAction } from "@/components/Confirm";
@@ -12,13 +11,13 @@ import { Panel, btn } from "@/components/hq/kit";
 
 const Security = () => {
   const { me, isOwner, signOut } = useHQ();
-  const [on, setOn] = useState<boolean | null>(null);
+  const [myEmail, setMyEmail] = useState<string | null | undefined>(undefined);
   const [required, setRequired] = useState(true);
-  const [settingUp, setSettingUp] = useState(false);
   const [lastIn, setLastIn] = useState<string | null>(null);
   const [maxPct, setMaxPct] = useState("10");
   const load = async () => {
-    setOn(!!(await verifiedFactor()));
+    const { data: em } = await supabase!.rpc("staff_emails");
+    setMyEmail(((em ?? []) as { id: string; email: string | null }[]).find((x) => x.id === me?.id)?.email ?? null);
     setRequired(await requiresTwoStep());
     const { data } = await supabase!.auth.getUser();
     setLastIn(data.user?.last_sign_in_at ?? null);
@@ -35,40 +34,32 @@ const Security = () => {
         <p className="text-sm text-ink/70">Keep your account safe. Signed in as <b>@{me?.username}</b>{lastIn ? ` · last sign-in ${new Date(lastIn).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}` : ""}.</p>
       </div>
 
-      <Panel title="2-step sign-in">
-        {settingUp ? (
-          <SetupStep onDone={async () => { await supabase!.auth.refreshSession(); setSettingUp(false); toast.success("2-step sign-in is on"); void load(); }} />
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${on ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}><ShieldCheck className="h-5 w-5" /></span>
-              <div>
-                <p className="font-bold">{on === null ? "Checking…" : on ? "On" : "Off"}</p>
-                <p className="text-sm text-ink/70">{on ? "Signing in needs your password and a code from your authenticator app." : "Anyone with your password can sign in. Turn this on."}</p>
-              </div>
-            </div>
-            {on ? (
-              <button className={btn.secondary} onClick={async () => {
-                if (required && me?.role !== "cashier") return toast.error("2-step is required for managers and the owner. You can set it up on a new phone instead.");
-                if (!(await confirmAction({ title: "Turn off 2-step sign-in?", body: "Your account will only be protected by your password.", confirm: "Turn off", danger: true }))) return;
-                try { await removeTwoStep(); toast.success("2-step sign-in is off"); void load(); } catch (e) { toast.error((e as Error).message); }
-              }}>Turn off</button>
+      <Panel title="Email code at sign-in">
+        <div className="flex items-start gap-3">
+          <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${myEmail ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}><ShieldCheck className="h-5 w-5" /></span>
+          <div className="text-sm">
+            {myEmail === undefined ? <p className="text-ink/70">Checking…</p> : myEmail ? (
+              <>
+                <p className="font-bold">Codes go to {myEmail}</p>
+                <p className="text-ink/70">When you sign in to HQ, we email you a 6-digit code to type after your password. The POS never asks for a code.</p>
+              </>
             ) : (
-              <button className={btn.primary} onClick={() => setSettingUp(true)}>Turn on</button>
+              <>
+                <p className="font-bold">No email on your account</p>
+                <p className="text-ink/70">Add your email under Staff → your name → Edit, so sign-in codes can reach you.</p>
+              </>
             )}
+            <p className="mt-2 text-xs text-ink/70">Codes start arriving once the shop's email sending is connected. Until then you sign in with your password only.</p>
           </div>
-        )}
-        {on && !settingUp && (
-          <p className="mt-4 rounded-xl bg-stone-50 px-4 py-3 text-xs text-ink/70">Changed phones? Ask the owner to reset your 2-step under Staff, then set it up again on the new phone.</p>
-        )}
+        </div>
       </Panel>
 
       {isOwner && (
         <Panel title="Rules for the team">
           <label className="flex items-center justify-between gap-4">
-            <span><span className="block text-sm font-bold">Require 2-step for managers and the owner</span><span className="block text-xs text-ink/70">They must set it up the next time they sign in. Cashiers on the POS are not affected.</span></span>
+            <span><span className="block text-sm font-bold">Email a sign-in code to managers and the owner</span><span className="block text-xs text-ink/70">Asked when signing in to HQ only. Cashiers and the POS are never asked.</span></span>
             <Switch checked={required} className="data-[state=checked]:bg-primary" onCheckedChange={async (v) => {
-              try { await rpc("set_setting", { p_key: "security", p_value: { require_2fa: v } }); setRequired(v); toast.success(v ? "2-step is now required" : "2-step is now optional"); } catch (e) { toast.error((e as Error).message); }
+              try { await rpc("set_setting", { p_key: "security", p_value: { require_2fa: v } }); setRequired(v); toast.success(v ? "Sign-in codes are on" : "Sign-in codes are off"); } catch (e) { toast.error((e as Error).message); }
             }} />
           </label>
           <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-5">

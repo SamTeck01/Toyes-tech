@@ -68,10 +68,10 @@ Deno.serve(async (req) => {
     if (!who.user) return fail("Please sign in again.", 401);
     const { data: me } = await admin.from("staff").select("*").eq("id", who.user.id).eq("active", true).single();
     if (!me || me.role === "cashier") return fail("Only the owner or a manager can manage staff.", 403);
-    // If this account has 2-step on, the code must have been entered in this session.
-    const aal = (() => { try { return JSON.parse(atob((jwt ?? "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal; } catch { return "aal1"; } })();
-    const { data: myFactors } = await admin.auth.admin.mfa.listFactors({ userId: me.id });
-    if ((myFactors?.factors ?? []).some((f) => f.status === "verified") && aal !== "aal2") return fail("Enter your 2-step code first.", 403);
+    // Only sessions that came through the HQ sign-in (with the email code when needed) can manage staff.
+    const sid = (() => { try { return JSON.parse(atob((jwt ?? "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).session_id; } catch { return null; } })();
+    const { data: verified } = sid ? await admin.from("verified_sessions").select("hq").eq("session_id", sid).eq("user_id", me.id).maybeSingle() : { data: null };
+    if (!verified?.hq) return fail("Please sign in to HQ again.", 403);
     const isOwner = me.role === "super_admin";
 
     if (action === "create_staff") {
@@ -153,16 +153,6 @@ Deno.serve(async (req) => {
       await admin.auth.admin.updateUserById(target.id, { ban_duration: on ? "none" : "876000h" });
       await admin.from("audit_log").insert({ staff_id: me.id, store_id: target.store_id, action: on ? "shift_open" : "shift_close", details: { id: target.id, name: target.full_name } });
       return json({ ok: true, on_shift: on });
-    }
-
-    if (action === "reset_two_step") {
-      const { data: target } = await admin.from("staff").select("*").eq("id", body.id).single();
-      if (!target) return fail("Staff member not found.", 404);
-      if (!isOwner && (target.store_id !== me.store_id || target.role !== "cashier")) return fail("Only the owner can reset 2-step for managers.", 403);
-      const { data: f } = await admin.auth.admin.mfa.listFactors({ userId: target.id });
-      for (const x of f?.factors ?? []) await admin.auth.admin.mfa.deleteFactor({ userId: target.id, id: x.id });
-      await admin.from("audit_log").insert({ staff_id: me.id, store_id: target.store_id, action: "reset_two_step", details: { id: target.id } });
-      return json({ ok: true });
     }
 
     return fail("Unknown action.");

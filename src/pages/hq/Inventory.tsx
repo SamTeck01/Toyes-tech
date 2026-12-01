@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SkeletonRows } from "@/components/hq/kit";
 import Picker from "@/components/hq/Picker";
 import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
@@ -110,7 +111,7 @@ const Inventory = () => {
       </div>
 
       <section className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(16,16,20,0.04)]">
-        {rows === null ? <p className="p-6 text-sm text-ink/70">{myStores.length ? "Loading…" : "Add a store first."}</p> : (
+        {rows === null ? (myStores.length ? <SkeletonRows rows={6} /> : <p className="p-6 text-sm text-ink/70">Add a store first.</p>) : (
           <>
           <ul className="divide-y divide-line md:hidden">
             {shown.map((r) => (

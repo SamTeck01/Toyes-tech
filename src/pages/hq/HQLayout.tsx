@@ -4,27 +4,22 @@ import { LayoutDashboard, TrendingUp, Package, Tag, Users, MapPin, Mail, LogOut,
 import { useHQ } from "@/hq/HQContext";
 import { LogoMark } from "@/components/Logo";
 import { cn } from "@/lib/utils";
-import { CodeStep, SetupStep } from "@/components/hq/TwoStep";
-import { twoStepState, verifiedFactor, requiresTwoStep } from "@/hq/mfa";
-import { supabase } from "@/lib/supabase";
+import { hqSessionOk } from "@/hq/mfa";
+import Spinner from "@/components/Spinner";
+import ErrorBoundary from "@/components/ErrorBoundary";
+import NetBanner from "@/components/NetBanner";
 
 const IDLE_MINUTES = 30;
 
 const HQLayout = () => {
   const { loading, me, isOwner, signOut, stores } = useHQ();
   const [open, setOpen] = useState(false);
-  // 2-step gate: "code" = password ok but code still needed; "setup" = must turn on 2-step first.
-  const [gate, setGate] = useState<"checking" | "code" | "setup" | "ok">("checking");
-  const check = async () => {
-    try {
-      if ((await twoStepState()) === "code") return setGate("code");
-      if (me && me.role !== "cashier" && (await requiresTwoStep()) && !(await verifiedFactor())) return setGate("setup");
-      setGate("ok");
-    } catch {
-      setGate("ok");
-    }
-  };
-  useEffect(() => { if (me) void check(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [me?.id]);
+  // HQ needs a session from the HQ sign-in (password + emailed code when needed). A POS session asks again.
+  const [gate, setGate] = useState<"checking" | "again" | "ok">("checking");
+  useEffect(() => {
+    if (!me) return;
+    hqSessionOk().then((ok) => setGate(ok ? "ok" : "again")).catch(() => setGate("ok"));
+  }, [me?.id]);
 
   // Sign out after 30 minutes without any activity, so an open laptop doesn't stay signed in.
   useEffect(() => {
@@ -42,14 +37,21 @@ const HQLayout = () => {
   if (gate !== "ok") {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-stone-100 p-4">
-        <div className="w-full max-w-md rounded-3xl border border-line bg-white p-6 shadow-[0_16px_40px_-20px_rgba(16,16,20,0.25)] sm:p-8">
-          {gate === "checking" ? <p className="text-sm text-ink/70">Checking your sign-in…</p>
-            : gate === "code" ? <CodeStep onVerified={async () => { await supabase!.auth.refreshSession(); setGate("ok"); }} onCancel={() => void signOut()} />
-            : <SetupStep forced onDone={async () => { await supabase!.auth.refreshSession(); setGate("ok"); }} />}
+        <div className="w-full max-w-md rounded-3xl border border-line bg-white p-6 text-center shadow-[0_16px_40px_-20px_rgba(16,16,20,0.25)] sm:p-8">
+          {gate === "checking" ? (
+            <p className="flex items-center justify-center gap-2 text-sm text-ink/70"><Spinner /> Opening HQ…</p>
+          ) : (
+            <>
+              <h1 className="font-display text-2xl font-extrabold">Sign in to HQ</h1>
+              <p className="mt-2 text-sm text-ink/70">You're signed in on the POS. For safety, HQ needs its own sign-in{" "}(with the code we email you).</p>
+              <button onClick={() => void signOut()} className="mt-5 w-full rounded-xl bg-primary py-3.5 font-bold text-white">Continue to sign in</button>
+            </>
+          )}
         </div>
       </div>
     );
   }
+
 
   const groups = [
     {
@@ -150,7 +152,8 @@ const HQLayout = () => {
             </div>
           </div>
         )}
-        <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-28 pt-6 md:px-8 md:py-8"><Outlet /></main>
+        <NetBanner />
+        <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-28 pt-6 md:px-8 md:py-8"><ErrorBoundary where="hq"><Outlet /></ErrorBoundary></main>
         {/* Phones: the main sections are always one tap away at the bottom, like a banking app. */}
         <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
           {[
