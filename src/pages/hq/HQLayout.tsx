@@ -1,15 +1,55 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Navigate, Outlet } from "react-router-dom";
-import { LayoutDashboard, TrendingUp, Package, Tag, Users, MapPin, Mail, LogOut, Menu, X, CreditCard, ShoppingBag, ArrowUpRight } from "@/components/icons";
+import { LayoutDashboard, TrendingUp, Package, Tag, Users, MapPin, Mail, LogOut, Menu, X, CreditCard, ShoppingBag, ArrowUpRight, ShieldCheck } from "@/components/icons";
 import { useHQ } from "@/hq/HQContext";
 import { LogoMark } from "@/components/Logo";
 import { cn } from "@/lib/utils";
+import { CodeStep, SetupStep } from "@/components/hq/TwoStep";
+import { twoStepState, verifiedFactor, requiresTwoStep } from "@/hq/mfa";
+import { supabase } from "@/lib/supabase";
+
+const IDLE_MINUTES = 30;
 
 const HQLayout = () => {
   const { loading, me, isOwner, signOut, stores } = useHQ();
   const [open, setOpen] = useState(false);
+  // 2-step gate: "code" = password ok but code still needed; "setup" = must turn on 2-step first.
+  const [gate, setGate] = useState<"checking" | "code" | "setup" | "ok">("checking");
+  const check = async () => {
+    try {
+      if ((await twoStepState()) === "code") return setGate("code");
+      if (me && me.role !== "cashier" && (await requiresTwoStep()) && !(await verifiedFactor())) return setGate("setup");
+      setGate("ok");
+    } catch {
+      setGate("ok");
+    }
+  };
+  useEffect(() => { if (me) void check(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [me?.id]);
+
+  // Sign out after 30 minutes without any activity, so an open laptop doesn't stay signed in.
+  useEffect(() => {
+    if (!me) return;
+    let last = Date.now();
+    const bump = () => { last = Date.now(); };
+    const evs = ["pointerdown", "keydown", "scroll", "touchstart"];
+    evs.forEach((e) => window.addEventListener(e, bump, { passive: true }));
+    const t = setInterval(() => { if (Date.now() - last > IDLE_MINUTES * 60_000) void signOut(); }, 30_000);
+    return () => { evs.forEach((e) => window.removeEventListener(e, bump)); clearInterval(t); };
+  }, [me, signOut]);
+
   if (loading) return <div className="min-h-screen bg-stone-100" />;
   if (!me) return <Navigate to="/admin/login" replace />;
+  if (gate !== "ok") {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-stone-100 p-4">
+        <div className="w-full max-w-md rounded-3xl border border-line bg-white p-6 shadow-[0_16px_40px_-20px_rgba(16,16,20,0.25)] sm:p-8">
+          {gate === "checking" ? <p className="text-sm text-ink/70">Checking your sign-in…</p>
+            : gate === "code" ? <CodeStep onVerified={async () => { await supabase!.auth.refreshSession(); setGate("ok"); }} onCancel={() => void signOut()} />
+            : <SetupStep forced onDone={async () => { await supabase!.auth.refreshSession(); setGate("ok"); }} />}
+        </div>
+      </div>
+    );
+  }
 
   const groups = [
     {
@@ -25,6 +65,7 @@ const HQLayout = () => {
       label: "Team & setup",
       items: [
         { to: "/admin/staff", label: "Staff", icon: Users },
+        { to: "/admin/security", label: "Security", icon: ShieldCheck },
         ...(isOwner ? [{ to: "/admin/stores", label: "Stores", icon: MapPin }, { to: "/admin/alerts", label: "Email alerts", icon: Mail }] : []),
       ],
     },

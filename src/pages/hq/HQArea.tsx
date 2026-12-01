@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import Security from "./Security";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { HQProvider, useHQ } from "@/hq/HQContext";
 import HQLogin from "./HQLogin";
@@ -38,6 +39,7 @@ const HQArea = () => (
         <Route path="inventory" element={<Inventory />} />
         <Route path="staff" element={<Staff />} />
         <Route path="products" element={<Products />} />
+        <Route path="security" element={<Security />} />
         <Route path="stores" element={<OwnerOnly><Stores /></OwnerOnly>} />
         <Route path="alerts" element={<OwnerOnly><Alerts /></OwnerOnly>} />
         <Route path="*" element={<Navigate to="/admin" replace />} />

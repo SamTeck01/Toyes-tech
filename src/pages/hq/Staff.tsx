@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { confirmAction } from "@/components/Confirm";
 import { Switch } from "@/components/ui/switch";
 import Picker from "@/components/hq/Picker";
 import { useSearchParams } from "react-router-dom";
@@ -26,6 +27,8 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 );
 type Form = { id?: string; full_name: string; username: string; email: string; password: string; role: "manager" | "cashier"; store_id: string; pin: string; active: boolean };
 
+type Shift = S & { on_shift?: boolean; shift_changed_at?: string | null };
+
 const Staff = () => {
   const { me, stores, isOwner } = useHQ();
   const [list, setList] = useState<(S & { pin_hash: string | null })[] | null>(null);
@@ -34,7 +37,7 @@ const Staff = () => {
 
   const load = async () => {
     const [{ data: rows }, { data: emails }] = await Promise.all([
-      supabase!.from("staff").select("id,full_name,username,role,store_id,active,pin_hash").order("full_name"),
+      supabase!.from("staff").select("id,full_name,username,role,store_id,active,pin_hash,on_shift,shift_changed_at").order("full_name"),
       supabase!.rpc("staff_emails"),
     ]);
     const emailOf = new Map(((emails ?? []) as { id: string; email: string | null }[]).map((e) => [e.id, e.email] as const));
@@ -81,7 +84,7 @@ const Staff = () => {
     <div className="space-y-5">
       <Helmet><title>Staff | Toyes Tech HQ</title></Helmet>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="font-display text-[28px] font-extrabold tracking-tight md:text-[32px]">Staff</h1><p className="text-sm text-ink/70">Everyone signs in with their own username (or email) and password. Cashiers use the POS only; managers can also use HQ.</p></div>
+        <div><h1 className="font-display text-[28px] font-extrabold tracking-tight md:text-[32px]">Staff</h1><p className="text-sm text-ink/70">Switch a cashier on shift when they start and off when they leave. Off shift, they can't sign in to the POS, even with the right password.</p></div>
         <button onClick={() => setForm({ full_name: "", username: "", email: "", password: "", role: "cashier", store_id: visibleStores[0]?.id ?? "", pin: "", active: true })} disabled={!visibleStores.length} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(225,20,20,0.3)] transition hover:brightness-110 disabled:opacity-50 disabled:opacity-40">+ Add staff</button>
       </div>
       <section className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(16,16,20,0.04)]">
@@ -94,6 +97,19 @@ const Staff = () => {
                   <p className={`font-semibold ${s.active ? "" : "text-ink/70 line-through"}`}>{s.full_name}</p>
                   <p className="text-xs text-ink/70"><span className="capitalize">{s.role.replace("_", " ")}</span> · {storeName(s.store_id)} · @{s.username}{(s as S & { email?: string | null }).email ? ` · ${(s as S & { email?: string | null }).email}` : ""}</p>
                 </div>
+                {s.role === "cashier" && s.active && (
+                  <label className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${(s as Shift).on_shift ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-line bg-white text-ink/70"}`}>
+                    <span className="hidden sm:inline">{(s as Shift).on_shift ? "On shift" : "Off shift"}</span>
+                    <Switch aria-label={`${s.full_name} on shift`} checked={!!(s as Shift).on_shift} className="data-[state=checked]:bg-emerald-600" onCheckedChange={async (v) => {
+                      if (!v && !(await confirmAction({ title: `Close ${s.full_name}'s shift?`, body: "They are signed out of the POS and can't sign in until you open their next shift.", confirm: "Close shift" }))) return;
+                      try {
+                        await staffAdmin({ action: "set_shift", id: s.id, on: v });
+                        toast.success(v ? `${s.full_name} can use the POS now` : `${s.full_name}'s shift is closed`);
+                        void load();
+                      } catch (e) { toast.error((e as Error).message); }
+                    }} />
+                  </label>
+                )}
                 {s.role !== "super_admin" && (isOwner || s.role === "cashier") && (
                   <button onClick={() => setForm({ id: s.id, full_name: s.full_name, username: s.username, email: (s as S & { email?: string | null }).email ?? "", password: "", role: s.role as "manager" | "cashier", store_id: s.store_id ?? "", pin: "", active: s.active })} className="rounded-lg px-3 py-1.5 text-xs font-bold hover:bg-stone-100">Edit</button>
                 )}
@@ -153,6 +169,12 @@ const Staff = () => {
                   <span><span className="block text-sm font-bold">Active</span><span className="block text-xs text-ink/70">Switch off when someone leaves. They're signed out at once.</span></span>
                   <Switch checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} className="data-[state=checked]:bg-primary" />
                 </label>
+              )}
+              {form.id && form.id !== me?.id && isOwner && (
+                <button type="button" onClick={async () => {
+                  if (!(await confirmAction({ title: `Reset 2-step for ${form.full_name}?`, body: "Use this if they lost or changed their phone. They set it up again at their next sign-in.", confirm: "Reset" }))) return;
+                  try { await staffAdmin({ action: "reset_two_step", id: form.id }); toast.success("2-step reset. They'll set it up at their next sign-in."); } catch (e) { toast.error((e as Error).message); }
+                }} className="w-full rounded-2xl border border-line bg-white p-4 text-left text-sm font-bold hover:bg-stone-50">Reset 2-step sign-in <span className="block text-xs font-normal text-ink/70">Lost or changed phone</span></button>
               )}
               {!form.id && form.password && (
                 <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Write down or send them the password now. For security it can't be shown again later (you can always set a new one).</p>

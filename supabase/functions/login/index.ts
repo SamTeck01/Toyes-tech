@@ -22,8 +22,8 @@ Deno.serve(async (req) => {
     // Find the account: by email if it looks like one, otherwise by username.
     const isEmail = raw.includes("@");
     const { data: staff } = isEmail
-      ? await admin.from("staff").select("id,username,active").eq("email", raw).maybeSingle()
-      : await admin.from("staff").select("id,username,active").eq("username", keyOf(raw)).maybeSingle();
+      ? await admin.from("staff").select("id,username,active,role,on_shift").eq("email", raw).maybeSingle()
+      : await admin.from("staff").select("id,username,active,role,on_shift").eq("username", keyOf(raw)).maybeSingle();
     // Lock per account AND network, so someone elsewhere can't lock a staff member out of the shop.
     const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
     const lockKey = `${staff?.id ?? (isEmail ? raw : keyOf(raw))}|${ip}`;
@@ -35,6 +35,9 @@ Deno.serve(async (req) => {
     }
 
     let session = null;
+    if (staff?.active && staff.role === "cashier" && !staff.on_shift) {
+      return json({ error: "Your shift hasn't been opened. Ask your manager to switch you on in HQ → Staff." }, 403);
+    }
     if (staff?.active) {
       const { data: u } = await admin.auth.admin.getUserById(staff.id);
       const email = u.user?.email;

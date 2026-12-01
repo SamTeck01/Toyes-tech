@@ -68,6 +68,10 @@ Deno.serve(async (req) => {
     if (!who.user) return fail("Please sign in again.", 401);
     const { data: me } = await admin.from("staff").select("*").eq("id", who.user.id).eq("active", true).single();
     if (!me || me.role === "cashier") return fail("Only the owner or a manager can manage staff.", 403);
+    // If this account has 2-step on, the code must have been entered in this session.
+    const aal = (() => { try { return JSON.parse(atob((jwt ?? "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal; } catch { return "aal1"; } })();
+    const { data: myFactors } = await admin.auth.admin.mfa.listFactors({ userId: me.id });
+    if ((myFactors?.factors ?? []).some((f) => f.status === "verified") && aal !== "aal2") return fail("Enter your 2-step code first.", 403);
     const isOwner = me.role === "super_admin";
 
     if (action === "create_staff") {
@@ -90,6 +94,7 @@ Deno.serve(async (req) => {
         await admin.auth.admin.deleteUser(data.user.id);
         return fail(e2.message);
       }
+      if (role === "cashier") await admin.auth.admin.updateUserById(data.user.id, { ban_duration: "876000h" }); // until their first shift is opened
       await admin.from("audit_log").insert({ staff_id: me.id, store_id: storeId, action: "create_staff", details: { username, role } });
       return json({ ok: true, id: data.user.id });
     }
@@ -124,11 +129,39 @@ Deno.serve(async (req) => {
         const { error } = await admin.from("staff").update(patch).eq("id", target.id);
         if (error) return fail(error.message);
       }
-      if (patch.active === false) await admin.auth.admin.signOut(target.id).catch(() => undefined);
+      // Switching someone off signs them out everywhere at once (and blocks new sign-ins); switching back on lifts it.
+      if (patch.active === false) await admin.auth.admin.updateUserById(target.id, { ban_duration: "876000h" });
+      if (patch.active === true && target.active === false && (target.role !== "cashier" || target.on_shift)) await admin.auth.admin.updateUserById(target.id, { ban_duration: "none" });
       await admin.from("audit_log").insert({
         staff_id: me.id, store_id: target.store_id, action: "update_staff",
         details: { id: target.id, ...patch, pin_hash: patch.pin_hash ? "changed" : undefined, password: body.password ? "changed" : undefined },
       });
+      return json({ ok: true });
+    }
+
+    // Shift access: the manager lets a cashier use the POS for their shift, and closes it when they leave.
+    // Closing a shift also blocks their account, so a colleague who knows the password can't use it.
+    if (action === "set_shift") {
+      const { data: target } = await admin.from("staff").select("*").eq("id", body.id).single();
+      if (!target) return fail("Staff member not found.", 404);
+      if (target.role !== "cashier") return fail("Only cashiers have shifts.");
+      if (!isOwner && target.store_id !== me.store_id) return fail("You can only manage your own store's cashiers.", 403);
+      if (!target.active) return fail("This account is switched off. Turn it back on first.");
+      const on = body.on === true;
+      const { error } = await admin.from("staff").update({ on_shift: on, shift_changed_at: new Date().toISOString() }).eq("id", target.id);
+      if (error) return fail(error.message);
+      await admin.auth.admin.updateUserById(target.id, { ban_duration: on ? "none" : "876000h" });
+      await admin.from("audit_log").insert({ staff_id: me.id, store_id: target.store_id, action: on ? "shift_open" : "shift_close", details: { id: target.id, name: target.full_name } });
+      return json({ ok: true, on_shift: on });
+    }
+
+    if (action === "reset_two_step") {
+      const { data: target } = await admin.from("staff").select("*").eq("id", body.id).single();
+      if (!target) return fail("Staff member not found.", 404);
+      if (!isOwner && (target.store_id !== me.store_id || target.role !== "cashier")) return fail("Only the owner can reset 2-step for managers.", 403);
+      const { data: f } = await admin.auth.admin.mfa.listFactors({ userId: target.id });
+      for (const x of f?.factors ?? []) await admin.auth.admin.mfa.deleteFactor({ userId: target.id, id: x.id });
+      await admin.from("audit_log").insert({ staff_id: me.id, store_id: target.store_id, action: "reset_two_step", details: { id: target.id } });
       return json({ ok: true });
     }
 

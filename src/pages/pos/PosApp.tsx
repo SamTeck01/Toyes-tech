@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import PasswordInput from "@/components/PasswordInput";
 import { Helmet } from "react-helmet-async";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -162,11 +163,22 @@ const PosApp = () => {
       }
       setResuming(false);
     };
+    // Cashiers: if the manager closes the shift, this POS signs them out within a minute.
+    const shiftCheck = async () => {
+      const current = await getMe();
+      if (!current || current.role !== "cashier" || !navigator.onLine) return;
+      const { data } = await supabase!.from("staff").select("on_shift").eq("id", current.id).maybeSingle();
+      if (data && data.on_shift === false) {
+        await supabase!.auth.signOut();
+        toast.error("Your shift has been closed by your manager.");
+      }
+    };
+    const shiftTimer = setInterval(() => void shiftCheck(), 60_000);
     void sync();
     const { data: sub } = supabase.auth.onAuthStateChange((event) => { if (event !== "TOKEN_REFRESHED") void sync(); });
     const onFocus = () => void sync();
     window.addEventListener("focus", onFocus);
-    return () => { sub.subscription.unsubscribe(); window.removeEventListener("focus", onFocus); };
+    return () => { sub.subscription.unsubscribe(); window.removeEventListener("focus", onFocus); clearInterval(shiftTimer); };
   }, []);
   useEffect(() => {
     if (me && cashier !== undefined && (!cashier || cashier.id !== me.id)) void setCashier(me);

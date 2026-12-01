@@ -9,6 +9,7 @@ import { localDb, getMeta, setMeta, type LocalSale, type LocalStaff, type SaleLi
 import { recordSale, computeTotals, subscribe, syncNow, retryFailed, type Device, type SyncStatus } from "@/pos/engine";
 import { signOutTill, type Me } from "@/pos/session";
 import { searchProducts } from "@/lib/search";
+import { supabase } from "@/lib/supabase";
 import { formatPrice } from "@/lib/format";
 import PosReceipt from "./PosReceipt";
 import MoneyInput, { parse as parseMoney, selectAllOnFocus, MAX_PRICE } from "@/components/MoneyInput";
@@ -72,6 +73,18 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
     start.setHours(0, 0, 0, 0);
     return localDb.sales.where("created_at").aboveOrEqual(start.toISOString()).reverse().toArray();
   }, [], []);
+  // Store address and phone for the receipt: cached so receipts print the same offline.
+  const storeInfo = useLiveQuery(() => getMeta<{ address: string | null; phone: string | null } | undefined>(`store_info:${device.store_id}`, undefined), [device.store_id]);
+  useEffect(() => {
+    if (!navigator.onLine || !supabase) return;
+    supabase.from("stores").select("address,phone").eq("id", device.store_id).maybeSingle().then(({ data }) => { if (data) void setMeta(`store_info:${device.store_id}`, data); });
+  }, [device.store_id]);
+  // Owner's limit on how much a cashier can take off a sale (price cuts + discount), cached for offline use.
+  const rules = useLiveQuery(() => getMeta<{ max_discount_pct: number }>("pos_rules", { max_discount_pct: 10 }), [], { max_discount_pct: 10 });
+  useEffect(() => {
+    if (!navigator.onLine || !supabase) return;
+    supabase.rpc("pos_rules").then(({ data }) => { if (data) void setMeta("pos_rules", data); });
+  }, []);
   const held = useLiveQuery(() => getMeta<Held[]>("held", []), [], []);
 
   const [query, setQuery] = useState("");
@@ -181,7 +194,10 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
     ? split.map((x) => ({ method: x.method, amount: toNumber(x.amount) })).filter((x) => x.amount > 0)
     : [{ method, amount: total }];
   const t = computeTotals(recordLines, discount, payments);
-  const canComplete = lines.length > 0 && lines.every((l) => l.unit_price > 0) && t.paid >= t.total && !paying;
+  const isCashier = cashier.role === "cashier";
+  const discountCap = Math.round((subtotal * (rules.max_discount_pct ?? 10)) / 100);
+  const overCap = isCashier && discount > discountCap;
+  const canComplete = !overCap && lines.length > 0 && lines.every((l) => l.unit_price > 0) && t.paid >= t.total && !paying;
 
   const reset = () => {
     setLines([]);
@@ -291,6 +307,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
         ) : (
           <button onClick={() => setExtrasOpen(true)} className="text-sm font-semibold text-ink/70 hover:text-ink">+ Customer name</button>
         )}
+        {overCap && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">Discount is more than the {rules.max_discount_pct}% you can give (max {formatPrice(discountCap)}). Ask a manager.</p>}
         <div className="flex items-baseline justify-between">
           <span className="text-sm font-semibold text-ink/70">Total{discount > 0 ? ` (−${formatPrice(discount)})` : ""}</span>
           <span className="font-display text-[32px] font-extrabold leading-none tracking-tight tabular-nums">{formatPrice(total)}</span>
@@ -493,7 +510,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
             <DialogTitle>Receipt</DialogTitle>
             <DialogDescription>Check the receipt, then confirm payment.</DialogDescription>
           </DialogHeader>
-          <div className="rounded-xl border border-line"><PosReceipt sale={preview} /></div>
+          <div className="rounded-xl border border-line"><PosReceipt sale={preview} store={storeInfo} /></div>
           {lines.some((l) => !(l.unit_price > 0)) && (
             <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
               Can't take payment yet: {lines.filter((l) => !(l.unit_price > 0)).map((l) => l.name).join(", ")} {lines.filter((l) => !(l.unit_price > 0)).length === 1 ? "has" : "have"} no price. Tap Cancel and type the price in the sale.
@@ -516,7 +533,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
             <DialogTitle className="text-xl font-extrabold">Receipt {reprint?.receipt_no}</DialogTitle>
             <DialogDescription>Reprint for the customer.</DialogDescription>
           </DialogHeader>
-          {reprint && <div className="print-area rounded-xl border border-line"><PosReceipt sale={reprint} /></div>}
+          {reprint && <div className="print-area rounded-xl border border-line"><PosReceipt sale={reprint} store={storeInfo} /></div>}
           <div className="grid grid-cols-2 gap-2">
             <button onClick={() => window.print()} className="rounded-xl bg-primary py-3 text-sm font-bold text-white">Print receipt</button>
             <button onClick={() => setReprint(null)} className="rounded-xl border border-line py-3 text-sm font-bold">Close</button>
@@ -525,7 +542,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
       </Dialog>
 
       {/* The finished sale's receipt, only visible to the printer */}
-      {completed && <div className="print-area pointer-events-none fixed -left-[9999px] top-0" aria-hidden><PosReceipt sale={completed} /></div>}
+      {completed && <div className="print-area pointer-events-none fixed -left-[9999px] top-0" aria-hidden><PosReceipt sale={completed} store={storeInfo} /></div>}
 
       {/* Held sales */}
       <Dialog open={heldOpen} onOpenChange={setHeldOpen}>

@@ -74,5 +74,6 @@ html { scroll-behavior: smooth; }
   body * { visibility: hidden !important; }
   .print-area, .print-area * { visibility: visible !important; }
   .print-area { position: absolute; left: 0; top: 0; width: 100%; border: 0 !important; }
-  .receipt { width: 72mm !important; padding: 0 !important; }
+  .receipt { width: 72mm !important; padding: 0 2mm !important; color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @page { margin: 0; }
 }

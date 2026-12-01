@@ -52,6 +52,9 @@ beforeAll(async () => {
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable as
+      $$ select jsonb_build_object('aal', coalesce(nullif(current_setting('request.jwt.claim.aal', true), ''), 'aal1')) $$;
+    create table auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid, status text);
     grant usage on schema auth to anon, authenticated;
     grant usage on schema public to anon, authenticated;
   `);
@@ -77,10 +80,10 @@ describe("accounts and stores", () => {
     [{ id: storeA }] = await as<{ id: string }>(CEO, "select (public.upsert_store(null, 'CMP', 'Campus store', 'Campus', null)).id");
     [{ id: storeB }] = await as<{ id: string }>(CEO, "select (public.upsert_store(null, 'CTY', 'City branch', 'City', null)).id");
     await db.exec(`
-      insert into public.staff (id, full_name, username, role, store_id) values
-        ('${MGR_A}', 'Manager A', 'mgra', 'manager', '${storeA}'),
-        ('${CASH_A}', 'Tolu', 'tolu', 'cashier', '${storeA}'),
-        ('${CASH_B}', 'Bayo', 'bayo', 'cashier', '${storeB}');
+      insert into public.staff (id, full_name, username, role, store_id, on_shift) values
+        ('${MGR_A}', 'Manager A', 'mgra', 'manager', '${storeA}', false),
+        ('${CASH_A}', 'Tolu', 'tolu', 'cashier', '${storeA}', true),
+        ('${CASH_B}', 'Bayo', 'bayo', 'cashier', '${storeB}', true);
     `);
   });
 
@@ -222,5 +225,37 @@ describe("per-store products", () => {
 
   it("cashiers cannot add products", async () => {
     await expect(save(CASH_A, { name: "X", price: 1, store_id: storeA })).rejects.toThrow(/your own store/);
+  });
+});
+
+describe("cashier anti-fraud rules", () => {
+  it("a cashier can only record sales in their own name", async () => {
+    await expect(as(CASH_A, "select public.submit_sale($1)", [sale({ cashier_id: MGR_A })])).rejects.toThrow(/own name/);
+  });
+
+  it("a cashier can't sell a listed product below its price", async () => {
+    await expect(as(CASH_A, "select public.submit_sale($1)", [sale({ lines: [{ product_id: "g3", name: "JBL Flip 6", unit_price: 1000, quantity: 1 }], payments: [{ method: "cash", amount: 1000 }] })])).rejects.toThrow(/below the store price/);
+  });
+
+  it("discounts are capped for cashiers (10% by default) but not for managers", async () => {
+    await expect(as(CASH_A, "select public.submit_sale($1)", [sale({ discount: 20000 })])).rejects.toThrow(/limit for cashiers/);
+    await as(CASH_A, "select public.submit_sale($1)", [sale({ discount: 13500 })]);
+    await as(MGR_A, "select public.submit_sale($1)", [sale({ cashier_id: MGR_A, discount: 50000 })]);
+  });
+
+  it("no new sales once the shift is closed, but sales made before closing still sync", async () => {
+    const before = new Date(Date.now() - 60_000).toISOString();
+    await db.exec(`update public.staff set on_shift = false, shift_changed_at = now() where id = '${CASH_A}'`);
+    await expect(as(CASH_A, "select public.submit_sale($1)", [sale({ created_at: new Date(Date.now() + 1000).toISOString() })])).rejects.toThrow(/shift is closed/);
+    await as(CASH_A, "select public.submit_sale($1)", [sale({ created_at: before })]);
+    await db.exec(`update public.staff set on_shift = true where id = '${CASH_A}'`);
+  });
+
+  it("owner/manager powers need the 2-step code once 2-step is on", async () => {
+    await db.exec(`insert into auth.mfa_factors (user_id, status) values ('${MGR_A}', 'verified')`);
+    await expect(as(MGR_A, "select public.adjust_stock($1, 'g3', 1, 'receive')", [storeA])).rejects.toThrow();
+    await db.exec(`select set_config('request.jwt.claim.aal', 'aal2', false)`);
+    await as(MGR_A, "select public.adjust_stock($1, 'g3', 1, 'receive')", [storeA]);
+    await db.exec(`select set_config('request.jwt.claim.aal', '', false); delete from auth.mfa_factors`);
   });
 });
