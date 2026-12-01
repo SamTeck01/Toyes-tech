@@ -20,13 +20,8 @@ const keyOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const WRONG = "Wrong username or password.";
 
 const sha = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))).map((b) => b.toString(16).padStart(2, "0")).join("");
-const sessionIdOf = (jwt: string) => { try { return JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).session_id as string; } catch { return null; } };
 const maskEmail = (e: string) => { const [u, d] = e.split("@"); return `${u.slice(0, 2)}${"•".repeat(Math.max(1, u.length - 2))}@${d}`; };
 
-const markVerified = async (access: string, userId: string, hq: boolean) => {
-  const sid = sessionIdOf(access);
-  if (sid) await admin.from("verified_sessions").upsert({ session_id: sid, user_id: userId, hq });
-};
 
 const sendCode = async (to: string, code: string) => {
   const res = await fetch("https://api.resend.com/emails", {
@@ -66,7 +61,6 @@ Deno.serve(async (req) => {
         return json({ error: `Wrong code. ${4 - row.attempts} tr${4 - row.attempts === 1 ? "y" : "ies"} left.` }, 401);
       }
       await admin.from("login_codes").delete().eq("ticket", row.ticket);
-      await markVerified(row.access_token, row.user_id, true);
       return json({ access_token: row.access_token, refresh_token: row.refresh_token });
     }
 
@@ -112,7 +106,7 @@ Deno.serve(async (req) => {
 
     // Managers and the owner signing in to HQ: email a code (when email works and they have an address).
     const { data: required } = await admin.rpc("require_two_step");
-    const wantsCode = hqSignIn && staff.role !== "cashier" && required !== false && !!staff.email && !!RESEND;
+    const wantsCode = hqSignIn && staff.role !== "cashier" && required === true && !!staff.email && !!RESEND;
     if (wantsCode) {
       const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
       const ticket = crypto.randomUUID();
@@ -120,7 +114,6 @@ Deno.serve(async (req) => {
         await sendCode(staff.email!, code);
       } catch {
         // Email is down: don't lock people out of their own shop. Let them in with the password.
-        await markVerified(session.access_token, staff.id, true);
         return json({ access_token: session.access_token, refresh_token: session.refresh_token, note: "email_unavailable" });
       }
       await admin.from("login_codes").insert({
@@ -131,7 +124,6 @@ Deno.serve(async (req) => {
       return json({ needs_code: true, ticket, sent_to: maskEmail(staff.email!) });
     }
 
-    await markVerified(session.access_token, staff.id, hqSignIn || staff.role === "cashier");
     return json({ access_token: session.access_token, refresh_token: session.refresh_token });
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "Unexpected error" }, 500);

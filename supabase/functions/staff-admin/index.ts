@@ -68,10 +68,6 @@ Deno.serve(async (req) => {
     if (!who.user) return fail("Please sign in again.", 401);
     const { data: me } = await admin.from("staff").select("*").eq("id", who.user.id).eq("active", true).single();
     if (!me || me.role === "cashier") return fail("Only the owner or a manager can manage staff.", 403);
-    // Only sessions that came through the HQ sign-in (with the email code when needed) can manage staff.
-    const sid = (() => { try { return JSON.parse(atob((jwt ?? "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).session_id; } catch { return null; } })();
-    const { data: verified } = sid ? await admin.from("verified_sessions").select("hq").eq("session_id", sid).eq("user_id", me.id).maybeSingle() : { data: null };
-    if (!verified?.hq) return fail("Please sign in to HQ again.", 403);
     const isOwner = me.role === "super_admin";
 
     if (action === "create_staff") {

@@ -49,7 +49,7 @@ const Security = () => {
                 <p className="text-ink/70">Add your email under Staff → your name → Edit, so sign-in codes can reach you.</p>
               </>
             )}
-            <p className="mt-2 text-xs text-ink/70">Codes start arriving once the shop's email sending is connected. Until then you sign in with your password only.</p>
+            <p className="mt-2 text-xs text-ink/70">Paused for now: this switches on after the shop's domain and email are set up. Until then, sign in with your password only.</p>
           </div>
         </div>
       </Panel>

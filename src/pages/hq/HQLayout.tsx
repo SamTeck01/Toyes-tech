@@ -4,8 +4,6 @@ import { LayoutDashboard, TrendingUp, Package, Tag, Users, MapPin, Mail, LogOut,
 import { useHQ } from "@/hq/HQContext";
 import { LogoMark } from "@/components/Logo";
 import { cn } from "@/lib/utils";
-import { hqSessionOk } from "@/hq/mfa";
-import Spinner from "@/components/Spinner";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import NetBanner from "@/components/NetBanner";
 
@@ -14,13 +12,6 @@ const IDLE_MINUTES = 30;
 const HQLayout = () => {
   const { loading, me, isOwner, signOut, stores } = useHQ();
   const [open, setOpen] = useState(false);
-  // HQ needs a session from the HQ sign-in (password + emailed code when needed). A POS session asks again.
-  const [gate, setGate] = useState<"checking" | "again" | "ok">("checking");
-  useEffect(() => {
-    if (!me) return;
-    hqSessionOk().then((ok) => setGate(ok ? "ok" : "again")).catch(() => setGate("ok"));
-  }, [me?.id]);
-
   // Sign out after 30 minutes without any activity, so an open laptop doesn't stay signed in.
   useEffect(() => {
     if (!me) return;
@@ -34,23 +25,7 @@ const HQLayout = () => {
 
   if (loading) return <div className="min-h-screen bg-stone-100" />;
   if (!me) return <Navigate to="/admin/login" replace />;
-  if (gate !== "ok") {
-    return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-stone-100 p-4">
-        <div className="w-full max-w-md rounded-3xl border border-line bg-white p-6 text-center shadow-[0_16px_40px_-20px_rgba(16,16,20,0.25)] sm:p-8">
-          {gate === "checking" ? (
-            <p className="flex items-center justify-center gap-2 text-sm text-ink/70"><Spinner /> Opening HQ…</p>
-          ) : (
-            <>
-              <h1 className="font-display text-2xl font-extrabold">Sign in to HQ</h1>
-              <p className="mt-2 text-sm text-ink/70">You're signed in on the POS. For safety, HQ needs its own sign-in{" "}(with the code we email you).</p>
-              <button onClick={() => void signOut()} className="mt-5 w-full rounded-xl bg-primary py-3.5 font-bold text-white">Continue to sign in</button>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  }
+
 
 
   const groups = [

@@ -62,8 +62,6 @@ beforeAll(async () => {
     await db.exec(readFileSync(join(MIGRATIONS, f), "utf8"));
   }
   await db.exec(`insert into auth.users values ('${CEO}'), ('${MGR_A}'), ('${CASH_A}'), ('${CASH_B}');`);
-  // In these tests the session id is the user id; the owner and manager signed in through HQ.
-  await db.exec(`insert into public.verified_sessions (session_id, user_id) values ('${CEO}', '${CEO}'), ('${MGR_A}', '${MGR_A}');`);
   await db.exec(`insert into public.products (id, name, base_price) values ('g3', 'JBL Flip 6', 135000), ('p1', 'iPhone 15 Pro Max', 1550000);`);
 });
 
@@ -252,10 +250,4 @@ describe("cashier anti-fraud rules", () => {
     await db.exec(`update public.staff set on_shift = true where id = '${CASH_A}'`);
   });
 
-  it("owner/manager powers only work from an HQ sign-in session (password + emailed code)", async () => {
-    await db.exec(`delete from public.verified_sessions where user_id = '${MGR_A}'`);
-    await expect(as(MGR_A, "select public.adjust_stock($1, 'g3', 1, 'receive')", [storeA])).rejects.toThrow();
-    await db.exec(`insert into public.verified_sessions (session_id, user_id) values ('${MGR_A}', '${MGR_A}')`);
-    await as(MGR_A, "select public.adjust_stock($1, 'g3', 1, 'receive')", [storeA]);
-  });
 });
