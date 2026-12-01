@@ -37,7 +37,7 @@ const Staff = () => {
 
   const load = async () => {
     const [{ data: rows }, { data: emails }] = await Promise.all([
-      supabase!.from("staff").select("id,full_name,username,role,store_id,active,pin_hash,on_shift,shift_changed_at").order("full_name"),
+      supabase!.from("staff").select("id,full_name,username,role,store_id,active,pin_hash,on_shift,shift_changed_at").order("full_name").then(async (r) => (r.error ? await supabase!.from("staff").select("id,full_name,username,role,store_id,active,pin_hash").order("full_name") : r)),
       supabase!.rpc("staff_emails"),
     ]);
     const emailOf = new Map(((emails ?? []) as { id: string; email: string | null }[]).map((e) => [e.id, e.email] as const));

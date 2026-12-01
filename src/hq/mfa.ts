@@ -44,6 +44,7 @@ export const removeTwoStep = async () => {
 };
 
 export const requiresTwoStep = async () => {
-  const { data } = await supabase!.rpc("require_two_step");
+  const { data, error } = await supabase!.rpc("require_two_step");
+  if (error) return false; // policy not installed yet on this database: don't force setup
   return data !== false;
 };
