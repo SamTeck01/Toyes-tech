@@ -73,13 +73,13 @@ Deno.serve(async (req) => {
     if (action === "create_staff") {
       const login = loginFor(body);
       const role = body.role as string;
-      const storeId = isOwner ? body.store_id : me.store_id;
+      const storeId = role === "super_admin" ? null : isOwner ? body.store_id : me.store_id;
       if (!login) return fail("Enter a username with no spaces (and a valid email, if you add one).");
       const { authEmail, realEmail, username } = login;
       if (await usernameTaken(username)) return fail("That username is already used. Try adding a number.");
-      if (!["manager", "cashier"].includes(role)) return fail("Choose manager or cashier.");
+      if (!["manager", "cashier", "super_admin"].includes(role)) return fail("Choose a role.");
       if (!isOwner && role !== "cashier") return fail("Managers can only add cashiers.", 403);
-      if (!storeId) return fail("Choose a store.");
+      if (role !== "super_admin" && !storeId) return fail("Choose a store.");
       if (String(body.password ?? "").length < 8) return fail("Password must be at least 8 characters.");
       if (body.pin && !/^\d{4,6}$/.test(body.pin)) return fail("PIN must be 4 to 6 digits.");
       const { data, error } = await admin.auth.admin.createUser({ email: authEmail, password: body.password, email_confirm: true });

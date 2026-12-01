@@ -26,7 +26,7 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
     {children}
   </section>
 );
-type Form = { id?: string; full_name: string; username: string; email: string; password: string; role: "manager" | "cashier"; store_id: string; pin: string; active: boolean };
+type Form = { id?: string; full_name: string; username: string; email: string; password: string; role: "manager" | "cashier" | "super_admin"; store_id: string; pin: string; active: boolean };
 
 type Shift = S & { on_shift?: boolean; shift_changed_at?: string | null };
 
@@ -134,18 +134,18 @@ const Staff = () => {
                   <>
                     <div>
                       <p className={labelCls}>Role</p>
-                      <div className="mt-1.5 grid grid-cols-2 gap-2">
-                        {(["cashier", "manager"] as const).filter((r) => r === "cashier" || isOwner).map((r) => (
+                      <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {(["cashier", "manager", ...(!form.id ? (["super_admin"] as const) : [])] as const).filter((r) => r === "cashier" || isOwner).map((r) => (
                           <button key={r} type="button" onClick={() => setForm({ ...form, role: r })} className={cn("rounded-xl border p-3 text-left transition", form.role === r ? "border-ink bg-ink text-white" : "border-line bg-white hover:border-ink/30")}>
-                            <span className="block text-sm font-bold capitalize">{r}</span>
-                            <span className={cn("block text-xs", form.role === r ? "text-white/70" : "text-ink/70")}>{r === "cashier" ? "Sells on the POS only" : "POS + HQ for their store"}</span>
+                            <span className="block text-sm font-bold capitalize">{r === "super_admin" ? "Owner" : r}</span>
+                            <span className={cn("block text-xs", form.role === r ? "text-white/70" : "text-ink/70")}>{r === "cashier" ? "Sells on the POS only" : r === "manager" ? "POS + HQ for their store" : "Everything, all stores"}</span>
                           </button>
                         ))}
                       </div>
                     </div>
-                    <label className={labelCls}>Store
+                    {form.role !== "super_admin" && <label className={labelCls}>Store
                       <div className="mt-1.5"><Picker ariaLabel="Store" disabled={!isOwner} value={form.store_id} onChange={(v) => setForm({ ...form, store_id: v })} options={visibleStores.map((s) => ({ value: s.id, label: s.name }))} /></div>
-                    </label>
+                    </label>}
                   </>
                 )}
               </Section>
