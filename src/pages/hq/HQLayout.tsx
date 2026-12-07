@@ -6,6 +6,7 @@ import { LogoMark } from "@/components/Logo";
 import { cn } from "@/lib/utils";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import NetBanner from "@/components/NetBanner";
+import ClockCheck from "@/components/ClockCheck";
 
 const HQLayout = () => {
   const { loading, me, isOwner, signOut, stores } = useHQ();
@@ -115,6 +116,7 @@ const HQLayout = () => {
           </div>
         )}
         <NetBanner />
+        <ClockCheck />
         <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-28 pt-6 md:px-8 md:py-8"><ErrorBoundary where="hq"><Outlet /></ErrorBoundary></main>
         {/* Phones: the main sections are always one tap away at the bottom, like a banking app. */}
         <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">

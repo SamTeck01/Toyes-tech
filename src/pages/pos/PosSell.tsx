@@ -11,6 +11,7 @@ import { signOutTill, type Me } from "@/pos/session";
 import { searchProducts } from "@/lib/search";
 import { supabase } from "@/lib/supabase";
 import { printReceipt } from "@/lib/printReceipt";
+import ClockCheck from "@/components/ClockCheck";
 import { formatPrice } from "@/lib/format";
 import PosReceipt from "./PosReceipt";
 import MoneyInput, { parse as parseMoney, selectAllOnFocus, MAX_PRICE } from "@/components/MoneyInput";
@@ -317,6 +318,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-stone-100">
+      <ClockCheck />
       <header className="flex items-center gap-3 border-b border-line bg-white px-3 py-2.5 md:px-5">
         <LogoMark className="h-8 w-8" />
         <div className="hidden leading-tight sm:block">

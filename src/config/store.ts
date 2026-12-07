@@ -6,9 +6,9 @@
 export const STORE = {
   name: "Toyes Tech",
   /** WhatsApp number in international format, digits only. PLACEHOLDER */
-  whatsapp: "2349023036748",
+  whatsapp: "2348107945177",
   /** Shown on the contact page and footer. PLACEHOLDER */
-  phoneDisplay: "+234 902 303 6748",
+  phoneDisplay: "0810 794 5177, 0805 278 3138, 0703 498 7995",
   email: "hello@toyestech.com", // PLACEHOLDER
 };
 
