@@ -77,3 +77,12 @@ html { scroll-behavior: smooth; }
   .receipt { width: 72mm !important; padding: 0 2mm !important; color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   @page { margin: 0; }
 }
+
+/* Older Chrome/Edge (common on shop laptops) don't know dvh units: fall back to vh so screens fit. */
+@supports not (height: 100dvh) {
+  .h-\[100dvh\] { height: 100vh; }
+  .min-h-\[100dvh\] { min-height: 100vh; }
+  .h-\[90dvh\] { height: 90vh; }
+  .max-h-\[92dvh\] { max-height: 92vh; }
+  .max-h-\[94dvh\] { max-height: 94vh; }
+}

@@ -16,7 +16,7 @@ export const printReceipt = (selector = ".print-area .receipt") => {
     <style>
       @page { size: 80mm auto; margin: 0; }
       html, body { margin: 0; padding: 0; background: #fff; }
-      .receipt { width: 72mm !important; margin: 0 auto !important; padding: 2mm 0 6mm !important; color: #000 !important;
+      .receipt { width: 72mm !important; margin: 0 auto !important; padding: 1mm 0 4mm !important; color: #000 !important;
         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     </style></head><body>${el.outerHTML}</body></html>`);
   doc.close();
