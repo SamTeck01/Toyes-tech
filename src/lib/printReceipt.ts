@@ -7,7 +7,8 @@ export const printReceipt = (selector = ".print-area .receipt") => {
   if (!el) return window.print();
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
-  Object.assign(frame.style, { position: "fixed", right: "0", bottom: "0", width: "0", height: "0", border: "0" });
+  // A real receipt-sized frame, parked off screen. (A 0x0 frame prints blank in Chrome.)
+  Object.assign(frame.style, { position: "fixed", left: "-10000px", top: "0", width: "80mm", height: "297mm", border: "0", visibility: "visible", opacity: "1" });
   document.body.appendChild(frame);
   const doc = frame.contentDocument!;
   // Copy the app's CSS rules as text (no network, nothing to wait for), so the receipt always prints styled.
@@ -20,9 +21,12 @@ export const printReceipt = (selector = ".print-area .receipt") => {
     <style>
       @page { size: 80mm auto; margin: 0; }
       html, body { margin: 0; padding: 0; background: #fff; }
+      /* The app's whole-page print rule hides everything outside .print-area: never hide the receipt here. */
+      .print-area, .print-area * { visibility: visible !important; }
+      .print-area { position: static !important; }
       .receipt { width: 72mm !important; margin: 0 auto !important; padding: 1mm 0 4mm !important; color: #000 !important;
         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    </style></head><body>${el.outerHTML}</body></html>`);
+    </style></head><body><div class="print-area">${el.outerHTML}</div></body></html>`);
   doc.close();
   const go = () => {
     frame.contentWindow?.focus();
