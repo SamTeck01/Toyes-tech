@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase, markDeliberateSignOut } from "@/lib/supabase";
 
 export type Role = "super_admin" | "manager" | "cashier";
 export interface Staff { id: string; full_name: string; username: string; role: Role; store_id: string | null; active: boolean; pin_hash?: string | null }
@@ -90,6 +90,7 @@ export const HQProvider = ({ children }: { children: ReactNode }) => {
     reloadStores,
     // Clear the screen first, then end the session on this device (no network wait, so no flicker).
     signOut: async () => {
+      markDeliberateSignOut();
       setMe(null);
       await supabase?.auth.signOut({ scope: "local" });
     },

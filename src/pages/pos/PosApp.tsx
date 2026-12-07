@@ -9,7 +9,7 @@ import { localDb, type LocalStaff } from "@/pos/localdb";
 import { configureServer, getDevice, startSync } from "@/pos/engine";
 import { supabaseServer } from "@/pos/supabaseServer";
 import { getMe, signIn, listStores, setupTill, setCashier, getCashier, resumeFromSession } from "@/pos/session";
-import { supabase } from "@/lib/supabase";
+import { supabase, takeDeliberateSignOut, markDeliberateSignOut } from "@/lib/supabase";
 import { setMeta } from "@/pos/localdb";
 import PosSell from "./PosSell";
 import { LogoMark } from "@/components/Logo";
@@ -158,7 +158,10 @@ const PosApp = () => {
       const uid = data.session?.user.id;
       const current = await getMe();
       if (!uid) {
-        if (current) { await setMeta("me", null); await setMeta("cashier", null); }
+        // Only a deliberate sign-out (POS or HQ on this browser) leaves the selling screen. If the sign-in merely
+        // failed to renew (no internet, wrong clock), keep selling: sales wait on this computer and the status pill
+        // asks for the password to sync them.
+        if (current && takeDeliberateSignOut()) { await setMeta("me", null); await setMeta("cashier", null); }
       } else if (!current || current.id !== uid) {
         await resumeFromSession();
       }
@@ -170,7 +173,8 @@ const PosApp = () => {
       if (!current || current.role !== "cashier" || !navigator.onLine) return;
       const { data } = await supabase!.from("staff").select("on_shift").eq("id", current.id).maybeSingle();
       if (data && data.on_shift === false) {
-        await supabase!.auth.signOut();
+        markDeliberateSignOut();
+        await supabase!.auth.signOut({ scope: "local" });
         toast.error("Your shift has been closed by your manager.");
       }
     };

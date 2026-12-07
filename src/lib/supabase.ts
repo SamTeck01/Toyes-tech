@@ -48,6 +48,7 @@ const callLogin = async (body: Record<string, unknown>) => {
 };
 
 const applyTokens = async (d: { access_token?: string; refresh_token?: string }) => {
+  try { localStorage.removeItem("toyes-signed-out"); } catch { /* ignore */ }
   const { error } = await supabase!.auth.setSession({ access_token: d.access_token!, refresh_token: d.refresh_token! });
   if (error) throw new Error(error.message);
   const { data: u } = await supabase!.auth.getUser();
@@ -68,3 +69,11 @@ export const signInStaff = async (login: string, password: string, place: "hq" |
 };
 
 export const verifyLoginCode = async (ticket: string, code: string) => applyTokens(await callLogin({ ticket, code }));
+
+/** Set when a person taps Sign out (HQ or POS). The POS only leaves the selling screen for a deliberate sign-out. */
+export const markDeliberateSignOut = () => {
+  try { localStorage.setItem("toyes-signed-out", String(Date.now())); localStorage.removeItem("toyes-pos-auth"); } catch { /* ignore */ }
+};
+export const takeDeliberateSignOut = () => {
+  try { const v = localStorage.getItem("toyes-signed-out"); localStorage.removeItem("toyes-signed-out"); return !!v; } catch { return false; }
+};

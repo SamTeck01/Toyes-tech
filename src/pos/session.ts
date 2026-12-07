@@ -1,4 +1,4 @@
-import { supabase, signInStaff } from "@/lib/supabase";
+import { supabase, signInStaff, markDeliberateSignOut } from "@/lib/supabase";
 import { getMeta, setMeta, localDb, type LocalStaff } from "./localdb";
 import { setDevice, syncNow, getDevice, configureServer } from "./engine";
 import { supabaseServer } from "./supabaseServer";
@@ -80,6 +80,7 @@ export const setupTill = async (store: { id: string; code: string; name: string 
 export const signOutTill = async () => {
   const waiting = await localDb.outbox.count();
   if (waiting > 0) throw new Error(`${waiting} sale(s) still waiting to sync. Connect to the internet first.`);
+  markDeliberateSignOut();
   await setMeta("cashier", null);
   await setMeta("me", null);
   await supabase?.auth.signOut({ scope: "local" });

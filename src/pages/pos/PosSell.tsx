@@ -8,6 +8,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { localDb, getMeta, setMeta, type LocalSale, type LocalStaff, type SaleLine, type PaymentMethod } from "@/pos/localdb";
 import { recordSale, computeTotals, subscribe, syncNow, retryFailed, type Device, type SyncStatus } from "@/pos/engine";
 import { signOutTill, type Me } from "@/pos/session";
+import { signInStaff } from "@/lib/supabase";
+import PasswordInput from "@/components/PasswordInput";
 import { searchProducts } from "@/lib/search";
 import { supabase } from "@/lib/supabase";
 import { printReceipt } from "@/lib/printReceipt";
@@ -41,7 +43,7 @@ const METHODS: { id: PaymentMethod; label: string }[] = [
 const toNumber = (v: string) => Number(v.replace(/[^\d.]/g, "")) || 0;
 type Held = { id: string; label: string; lines: SaleLine[]; at: string };
 
-const StatusPill = () => {
+const StatusPill = ({ onReauth }: { onReauth: () => void }) => {
   const [s, setS] = useState<SyncStatus | null>(null);
   useEffect(() => {
     const off = subscribe(setS);
@@ -53,14 +55,14 @@ const StatusPill = () => {
   const label = s.failed
     ? `${s.failed} sale(s) need attention`
     : s.problem === "auth"
-      ? `Sign in again to sync · ${s.pending} waiting`
+      ? `Tap to sign in and sync · ${s.pending} waiting`
       : offline
         ? `Offline · ${s.pending} waiting · still selling`
         : s.pending
           ? s.syncing ? `Syncing ${s.pending}…` : `${s.pending} waiting to sync`
           : "Online · all synced";
   return (
-    <button onClick={() => (s.failed ? retryFailed() : syncNow())} title={s.message} className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset transition hover:brightness-125 ${tone}`}>
+    <button onClick={() => (s.problem === "auth" ? onReauth() : s.failed ? retryFailed() : syncNow())} title={s.message} className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset transition hover:brightness-125 ${tone}`}>
       <span className={`h-2 w-2 rounded-full ${s.failed ? "bg-red-500" : offline ? "bg-stone-400" : s.pending || s.problem === "auth" ? "bg-amber-500" : "bg-emerald-500"} ${s.syncing ? "animate-pulse" : ""}`} />
       <span className="max-w-[220px] truncate">{label}</span>
     </button>
@@ -101,6 +103,11 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
   const [split, setSplit] = useState<{ method: PaymentMethod; amount: string }[]>([{ method: "cash", amount: "" }, { method: "transfer", amount: "" }]);
   const [paying, setPaying] = useState(false);
   const [extrasOpen, setExtrasOpen] = useState(false);
+  // The sign-in couldn't renew (no internet earlier, wrong clock…): selling continues; this re-connects it.
+  const [reauthOpen, setReauthOpen] = useState(false);
+  const [reauthPw, setReauthPw] = useState("");
+  const [reauthErr, setReauthErr] = useState("");
+  const [reauthBusy, setReauthBusy] = useState(false);
   const [askPrice, setAskPrice] = useState<{ id: string; name: string; price: string } | null>(null);
   const [completed, setCompleted] = useState<LocalSale | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -331,7 +338,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
               <ArrowLeft className="h-4 w-4" /> Back to HQ
             </Link>
           )}
-          <StatusPill />
+          <StatusPill onReauth={() => { setReauthPw(""); setReauthErr(""); setReauthOpen(true); }} />
           <button onClick={() => setMenuOpen(true)} className="flex items-center gap-2 rounded-full border border-line bg-white py-1 pl-1 pr-3 text-sm font-semibold transition hover:bg-stone-50">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs text-white">{cashier.full_name[0]}</span>
             <span className="hidden max-w-[140px] truncate sm:inline">{cashier.full_name}</span>
@@ -443,6 +450,30 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
           {cart}
         </SheetContent>
       </Sheet>
+
+      <Dialog open={reauthOpen} onOpenChange={setReauthOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Sign in to sync</DialogTitle>
+            <DialogDescription>Your sales are saved on this computer. Enter your password to send them.</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-3" onSubmit={async (e) => {
+            e.preventDefault();
+            setReauthBusy(true); setReauthErr("");
+            try {
+              await signInStaff(me.username, reauthPw, "pos");
+              setReauthOpen(false);
+              void syncNow();
+              toast.success("Signed in. Syncing your sales…");
+            } catch (err) { setReauthErr((err as Error).message); } finally { setReauthBusy(false); }
+          }}>
+            <p className="text-sm">Signed in as <b>{me.full_name}</b> (@{me.username})</p>
+            <PasswordInput autoFocus required autoComplete="current-password" placeholder="Password" value={reauthPw} onChange={(e) => setReauthPw(e.target.value)} className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-ink/40" />
+            {reauthErr && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{reauthErr}</p>}
+            <button disabled={reauthBusy} className="w-full rounded-xl bg-primary py-3.5 font-bold text-white disabled:opacity-60">{reauthBusy ? "Signing in…" : "Sign in and sync"}</button>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Product with no price yet: the cashier types it */}
       <Dialog open={!!askPrice} onOpenChange={(o) => !o && setAskPrice(null)}>
