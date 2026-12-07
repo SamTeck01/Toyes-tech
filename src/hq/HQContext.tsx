@@ -88,9 +88,10 @@ export const HQProvider = ({ children }: { children: ReactNode }) => {
     isOwner: me?.role === "super_admin",
     canManage: me?.role === "super_admin" || me?.role === "manager",
     reloadStores,
+    // Clear the screen first, then end the session on this device (no network wait, so no flicker).
     signOut: async () => {
-      await supabase?.auth.signOut();
       setMe(null);
+      await supabase?.auth.signOut({ scope: "local" });
     },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

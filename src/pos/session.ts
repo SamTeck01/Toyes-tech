@@ -80,9 +80,9 @@ export const setupTill = async (store: { id: string; code: string; name: string 
 export const signOutTill = async () => {
   const waiting = await localDb.outbox.count();
   if (waiting > 0) throw new Error(`${waiting} sale(s) still waiting to sync. Connect to the internet first.`);
-  await supabase?.auth.signOut();
-  await setMeta("me", null);
   await setMeta("cashier", null);
+  await setMeta("me", null);
+  await supabase?.auth.signOut({ scope: "local" });
 };
 
 export const getCashier = () => getMeta<LocalStaff | null>("cashier", null);
