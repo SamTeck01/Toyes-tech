@@ -30,7 +30,7 @@ const PosReceipt = ({ sale, store }: { sale: LocalSale; store?: ReceiptStore }) 
         <p className="mt-1.5 text-[16px] font-extrabold uppercase tracking-[0.18em]">{STORE.name}</p>
         <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-black/85">{sale.store_name}</p>
         {store?.address && <p className="mt-1 text-[10px] text-black/90">{store.address}</p>}
-        <p className="text-[10px] text-black/90">{store?.phone || STORE.phoneDisplay}</p>
+        <p className="text-[10px] text-black/90">{store?.phone || "08107945177, 08052783138, 07034987995"}</p>
       </div>
 
       <Rule dashed />
