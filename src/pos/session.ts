@@ -29,7 +29,8 @@ export const signIn = async (username: string, password: string): Promise<Me> =>
 const loadMe = async (userId: string): Promise<Me> => {
   if (!supabase) throw new Error("Not connected.");
   const { data: staff, error: e2 } = await supabase.from("staff").select("id,full_name,username,role,store_id,pin_hash,active").eq("id", userId).single();
-  if (e2 || !staff) {
+  if (e2) throw new Error(friendly(e2.message)); // network trouble: stay signed in, try again later
+  if (!staff) {
     await supabase.auth.signOut();
     throw new Error("This account isn't set up as staff yet.");
   }

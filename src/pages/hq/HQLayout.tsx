@@ -7,22 +7,9 @@ import { cn } from "@/lib/utils";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import NetBanner from "@/components/NetBanner";
 
-const IDLE_MINUTES = 30;
-
 const HQLayout = () => {
   const { loading, me, isOwner, signOut, stores } = useHQ();
   const [open, setOpen] = useState(false);
-  // Sign out after 30 minutes without any activity, so an open laptop doesn't stay signed in.
-  useEffect(() => {
-    if (!me) return;
-    let last = Date.now();
-    const bump = () => { last = Date.now(); };
-    const evs = ["pointerdown", "keydown", "scroll", "touchstart"];
-    evs.forEach((e) => window.addEventListener(e, bump, { passive: true }));
-    const t = setInterval(() => { if (Date.now() - last > IDLE_MINUTES * 60_000) void signOut(); }, 30_000);
-    return () => { evs.forEach((e) => window.removeEventListener(e, bump)); clearInterval(t); };
-  }, [me, signOut]);
-
   if (loading) return <div className="min-h-screen bg-stone-100" />;
   if (!me) return <Navigate to="/admin/login" replace />;
 

@@ -260,62 +260,56 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
         ) : (
           <ul className="divide-y divide-line">
             {lines.map((l, i) => (
-              <li key={`${l.product_id ?? "q"}-${i}`} className="py-3.5">
-                <div className="flex gap-3">
-                  <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-stone-100">
-                    {l.product_id && products.find((p) => p.id === l.product_id)?.image && <img src={products.find((p) => p.id === l.product_id)!.image!} alt="" className="h-full w-full object-cover" />}
+              <li key={`${l.product_id ?? "q"}-${i}`} className="py-2.5">
+                <div className="flex items-center gap-2">
+                  {l.product_id && products.find((p) => p.id === l.product_id)?.image && <img src={products.find((p) => p.id === l.product_id)!.image!} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />}
+                  <p className="min-w-0 flex-1 truncate text-[15px] font-bold">{l.name}{!l.product_id && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">QUICK</span>}</p>
+                  <span className="shrink-0 text-base font-extrabold tabular-nums">{formatPrice(l.unit_price * l.quantity)}</span>
+                </div>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <div className="flex items-center rounded-xl border border-line">
+                    <button aria-label="Decrease" onClick={() => setQty(i, l.quantity - 1)} className="flex h-10 w-11 items-center justify-center"><Minus className="h-5 w-5" /></button>
+                    <span className="w-7 text-center text-base font-extrabold">{l.quantity}</span>
+                    <button aria-label="Increase" onClick={() => setQty(i, l.quantity + 1)} className="flex h-10 w-11 items-center justify-center"><Plus className="h-5 w-5" /></button>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-[15px] font-bold leading-snug">{l.name}{!l.product_id && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">QUICK</span>}</p>
-                      <button aria-label={`Remove ${l.name}`} onClick={() => setQty(i, 0)} className="p-1 text-ink/70 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <div className="flex items-center rounded-xl border border-line">
-                        <button aria-label="Decrease" onClick={() => setQty(i, l.quantity - 1)} className="flex h-12 w-12 items-center justify-center"><Minus className="h-5 w-5" /></button>
-                        <span className="w-8 text-center text-base font-extrabold">{l.quantity}</span>
-                        <button aria-label="Increase" onClick={() => setQty(i, l.quantity + 1)} className="flex h-12 w-12 items-center justify-center"><Plus className="h-5 w-5" /></button>
-                      </div>
-                      <span className="text-base font-extrabold tabular-nums">{formatPrice(l.unit_price * l.quantity)}</span>
-                    </div>
-                    <label className="mt-2 flex items-center justify-between gap-2 text-xs text-ink/70">
-                      <span>Price each{l.product_id && l.unit_price < listOf(l) ? <b className="ml-1 text-emerald-700">−{formatPrice((listOf(l) - l.unit_price) * l.quantity)} discount</b> : null}</span>
-                      <input aria-label={`Unit price for ${l.name}`} inputMode="numeric" value={l.unit_price.toLocaleString("en-NG")} onChange={(e) => { const v = parseMoney(e.target.value); if (v <= MAX_PRICE) setPrice(i, v); }} {...selectAllOnFocus} onBlur={() => { if (!(l.unit_price > 0) && l.product_id && priceOf(l.product_id) > 0) setPrice(i, priceOf(l.product_id)); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} enterKeyHint="done" className={`${!(l.unit_price > 0) ? "!bg-red-50 !ring-2 !ring-red-400 " : ""}w-28 rounded-lg px-2 py-1.5 text-right text-sm font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-primary ${l.product_id && l.unit_price !== listOf(l) ? "bg-amber-50 ring-1 ring-amber-300" : l.product_id && l.unit_price < listOf(l) ? "" : "bg-stone-50"} ${l.product_id && l.unit_price < listOf(l) ? "bg-emerald-50 ring-1 ring-emerald-300" : ""}`} />
-                    </label>
-                  </div>
+                  <span className="text-xs text-ink/70">×</span>
+                  <input aria-label={`Unit price for ${l.name}`} inputMode="numeric" value={l.unit_price.toLocaleString("en-NG")} onChange={(e) => { const v = parseMoney(e.target.value); if (v <= MAX_PRICE) setPrice(i, v); }} {...selectAllOnFocus} onBlur={() => { if (!(l.unit_price > 0) && l.product_id && priceOf(l.product_id) > 0) setPrice(i, priceOf(l.product_id)); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} enterKeyHint="done" className={`${!(l.unit_price > 0) ? "!bg-red-50 !ring-2 !ring-red-400 " : ""}w-24 rounded-lg px-2 py-2 text-right text-sm font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-primary ${l.product_id && l.unit_price !== listOf(l) ? "bg-amber-50 ring-1 ring-amber-300" : l.product_id && l.unit_price < listOf(l) ? "" : "bg-stone-50"} ${l.product_id && l.unit_price < listOf(l) ? "bg-emerald-50 ring-1 ring-emerald-300" : ""}`} />
+                  {l.product_id && l.unit_price < listOf(l) && <b className="truncate text-xs text-emerald-700">−{formatPrice((listOf(l) - l.unit_price) * l.quantity)}</b>}
+                  <button aria-label={`Remove ${l.name}`} onClick={() => setQty(i, 0)} className="ml-auto rounded-lg p-2 text-ink/70 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
                 </div>
               </li>
             ))}
           </ul>
         )}
       </div>
-      <div className="space-y-3 border-t border-line p-4">
-        <div className="flex items-center gap-2 rounded-xl bg-stone-50 p-2.5">
-            <span className="text-sm text-ink/70">Discount</span>
-            <div className="flex rounded-lg bg-white p-0.5 text-xs font-bold ring-1 ring-line">
-              {(["amount", "percent"] as const).map((m) => (
-                <button key={m} onClick={() => setDiscountMode(m)} className={`rounded-md px-2.5 py-1 ${discountMode === m ? "bg-ink text-white" : "text-ink/70"}`}>{m === "amount" ? "₦" : "%"}</button>
-              ))}
-            </div>
-            <input aria-label="Discount" inputMode="numeric" placeholder="0" {...selectAllOnFocus} value={discountMode === "amount" && toNumber(discountInput) ? toNumber(discountInput).toLocaleString("en-NG") : discountInput} onChange={(e) => setDiscountInput(e.target.value.replace(/[^\d.]/g, ""))} className="min-w-0 flex-1 rounded-lg border border-line bg-white px-3 py-1.5 text-right text-sm font-semibold tabular-nums outline-none focus:border-ink/40" />
+      <div className="space-y-2.5 border-t border-line p-3">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-ink/70">Discount</span>
+          <div className="flex rounded-lg bg-stone-100 p-0.5 text-xs font-bold">
+            {(["amount", "percent"] as const).map((m) => (
+              <button key={m} onClick={() => setDiscountMode(m)} className={`rounded-md px-2.5 py-1.5 ${discountMode === m ? "bg-ink text-white" : "text-ink/70"}`}>{m === "amount" ? "₦" : "%"}</button>
+            ))}
+          </div>
+          <input aria-label="Discount" inputMode="numeric" placeholder="0" {...selectAllOnFocus} value={discountMode === "amount" && toNumber(discountInput) ? toNumber(discountInput).toLocaleString("en-NG") : discountInput} onChange={(e) => setDiscountInput(e.target.value.replace(/[^\d.]/g, ""))} className="min-w-0 flex-1 rounded-lg border border-line bg-white px-3 py-2 text-right text-sm font-semibold tabular-nums outline-none focus:border-ink/40" />
+          <button onClick={() => setExtrasOpen((v) => !v)} className={`shrink-0 rounded-lg border px-2.5 py-2 text-xs font-bold ${extrasOpen || customer.name ? "border-ink bg-ink text-white" : "border-line text-ink/70"}`}>+ Customer</button>
         </div>
-        {extrasOpen ? (
-            <div className="grid grid-cols-2 gap-2">
-              <input placeholder="Customer name" value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink/40" />
-              <input placeholder="Phone" inputMode="tel" value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink/40" />
-            </div>
-        ) : (
-          <button onClick={() => setExtrasOpen(true)} className="text-sm font-semibold text-ink/70 hover:text-ink">+ Customer name</button>
+        {extrasOpen && (
+          <div className="grid grid-cols-2 gap-2">
+            <input placeholder="Customer name" value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink/40" />
+            <input placeholder="Phone" inputMode="tel" value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink/40" />
+          </div>
         )}
         {overCap && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">Discount is more than the {rules.max_discount_pct}% you can give (max {formatPrice(discountCap)}). Ask a manager.</p>}
         <div className="flex items-baseline justify-between">
           <span className="text-sm font-semibold text-ink/70">Total{discount > 0 ? ` (−${formatPrice(discount)})` : ""}</span>
-          <span className="font-display text-[32px] font-extrabold leading-none tracking-tight tabular-nums">{formatPrice(total)}</span>
+          <span className="font-display text-[30px] font-extrabold leading-none tracking-tight tabular-nums">{formatPrice(total)}</span>
         </div>
-        <button onClick={() => { if (method === "split") setMethod("cash"); setPayOpen(true); }} disabled={!lines.length} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-5 text-xl font-extrabold text-white shadow-lg shadow-primary/25 transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none">
-          Charge {lines.length ? formatPrice(total) : ""} <span className="hidden lg:inline"><Kbd dark>F9</Kbd></span>
-        </button>
-        <button onClick={holdSale} disabled={!lines.length} className="w-full rounded-2xl border border-line bg-white py-3.5 text-base font-bold text-ink/80 transition hover:bg-stone-50 disabled:opacity-40">Put on hold (next customer)</button>
+        <div className="grid grid-cols-[auto_1fr] gap-2">
+          <button onClick={holdSale} disabled={!lines.length} title="Put this sale on hold and serve the next customer" className="rounded-2xl border border-line bg-white px-4 text-sm font-bold text-ink/80 transition hover:bg-stone-50 disabled:opacity-40">Hold</button>
+          <button onClick={() => { if (method === "split") setMethod("cash"); setPayOpen(true); }} disabled={!lines.length} className="flex items-center justify-center gap-2 rounded-2xl bg-primary py-4 text-xl font-extrabold text-white shadow-lg shadow-primary/25 transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none">
+            Charge {lines.length ? formatPrice(total) : ""} <span className="hidden lg:inline"><Kbd dark>F9</Kbd></span>
+          </button>
+        </div>
       </div>
     </div>
   );

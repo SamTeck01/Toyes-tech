@@ -78,7 +78,7 @@ const Security = () => {
 
       <Panel title="Sessions">
         <div className="space-y-3">
-          <p className="text-sm text-ink/70">HQ signs you out by itself after 30 minutes without activity. Signing out of HQ also signs out the POS on the same browser.</p>
+          <p className="text-sm text-ink/70">You stay signed in until you sign out. Signing out of HQ also signs out the POS on the same browser.</p>
           <div className="flex flex-wrap gap-2">
             <button className={btn.secondary} onClick={async () => {
               if (!(await confirmAction({ title: "Sign out everywhere else?", body: "Every other phone, laptop and POS signed in with your account will be signed out. This device stays signed in.", confirm: "Sign out others" }))) return;

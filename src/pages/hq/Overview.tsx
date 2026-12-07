@@ -157,7 +157,7 @@ const Overview = () => {
             <p className="mt-2 font-display text-[28px] font-extrabold leading-none tracking-tight tabular-nums">{sales === null ? "…" : k.value}</p>
             <p className={`mt-2.5 text-xs font-semibold ${k.hero ? "text-white/80" : "text-ink/70"}`}>
               {"delta" in k && k.delta !== undefined
-                ? k.delta === null ? `No sales in the ${periodWord}` : <><span className={k.hero ? "" : k.delta >= 0 ? "text-emerald-700" : "text-red-600"}>{k.delta >= 0 ? "▲" : "▼"} {Math.abs(k.delta)}%</span> vs {periodWord}</>
+                ? k.delta === null ? (range === "today" ? "No sales yesterday" : `No sales in the ${periodWord}`) : <><span className={k.hero ? "" : k.delta >= 0 ? "text-emerald-700" : "text-red-600"}>{k.delta >= 0 ? "▲" : "▼"} {Math.abs(k.delta)}%</span> vs {periodWord}</>
                 : k.sub}
             </p>
           </div>

@@ -53,7 +53,7 @@ export const HQProvider = ({ children }: { children: ReactNode }) => {
     setStores((data ?? []) as Store[]);
   }, []);
 
-  const load = useCallback(async () => {
+  const load: () => Promise<void> = useCallback(async () => {
     if (!supabase) return setLoading(false);
     const { data: s } = await supabase.auth.getSession();
     if (!s.session) {
@@ -61,7 +61,9 @@ export const HQProvider = ({ children }: { children: ReactNode }) => {
       setLoading(false);
       return;
     }
-    const { data } = await supabase.from("staff").select("id,full_name,username,role,store_id,active").eq("id", s.session.user.id).maybeSingle();
+    const { data, error } = await supabase.from("staff").select("id,full_name,username,role,store_id,active").eq("id", s.session.user.id).maybeSingle();
+    // A network blip is not a sign-out: keep whoever is already signed in and try again shortly.
+    if (error) { setLoading(false); setTimeout(() => void load(), 5000); return; }
     // HQ is for the owner and managers only. Cashiers work on the till.
     const allowed = data && data.active && data.role !== "cashier";
     setMe(allowed ? (data as Staff) : null);
