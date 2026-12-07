@@ -86,3 +86,14 @@ html { scroll-behavior: smooth; }
   .max-h-\[92dvh\] { max-height: 92vh; }
   .max-h-\[94dvh\] { max-height: 94vh; }
 }
+
+/* Receipt printing (see src/lib/printReceipt.ts): print only #print-root, on an 80mm roll page. */
+@media screen { #print-root { display: none; } }
+@media print {
+  html.printing-receipt body > *:not(#print-root) { display: none !important; }
+  html.printing-receipt body { margin: 0 !important; background: #fff !important; }
+  html.printing-receipt #print-root { display: block !important; position: static !important; width: auto !important; }
+  html.printing-receipt #print-root, html.printing-receipt #print-root * { visibility: visible !important; }
+  html.printing-receipt #print-root .receipt { width: 72mm !important; margin: 0 auto !important; padding: 1mm 0 4mm !important; }
+}
+@page { margin: 0; }
