@@ -500,12 +500,24 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
 
       {/* Checkout: the receipt itself, with Paid (print / don't print) or Cancel. */}
       <Dialog open={payOpen} onOpenChange={(o) => !paying && setPayOpen(o)}>
-        <DialogContent className="max-h-[94dvh] max-w-sm overflow-y-auto">
+        <DialogContent className="max-w-sm gap-3 p-5">
           <DialogHeader className="sr-only">
             <DialogTitle>Receipt</DialogTitle>
             <DialogDescription>Check the receipt, then confirm payment.</DialogDescription>
           </DialogHeader>
-          <div className="rounded-xl border border-line"><PosReceipt sale={preview} store={storeInfo} /></div>
+          <div className="text-center">
+            <p className="text-sm font-semibold text-ink/70">Total to collect</p>
+            <p className="font-display text-[40px] font-extrabold leading-tight tracking-tight tabular-nums">{formatPrice(total)}</p>
+            <p className="text-xs text-ink/70">{itemCount} item{itemCount === 1 ? "" : "s"}{discount > 0 ? ` · ${formatPrice(discount)} discount` : ""}{customer.name ? ` · ${customer.name}` : ""}</p>
+          </div>
+          <ul className="max-h-[28vh] divide-y divide-line overflow-y-auto rounded-xl border border-line text-sm">
+            {recordLines.map((l, i) => (
+              <li key={i} className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="min-w-0 truncate"><b className="tabular-nums">{l.quantity}×</b> {l.name}</span>
+                <span className="shrink-0 font-semibold tabular-nums">{formatPrice(l.unit_price * l.quantity)}</span>
+              </li>
+            ))}
+          </ul>
           {lines.some((l) => !(l.unit_price > 0)) && (
             <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
               Can't take payment yet: {lines.filter((l) => !(l.unit_price > 0)).map((l) => l.name).join(", ")} {lines.filter((l) => !(l.unit_price > 0)).length === 1 ? "has" : "have"} no price. Tap Cancel and type the price in the sale.
@@ -580,6 +592,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
             {[
               { label: "Today's sales", on: () => setHistoryOpen(true) },
               { label: "Sync now", on: () => void syncNow() },
+              { label: "How to sell (print the sheet)", on: () => { window.open("/how-to-sell.html", "_blank"); } },
               { label: "Sign out (switch person)", on: async () => { if (await confirmAction({ title: "Sign out of this POS?", body: "The next person signs in with their own username and password.", confirm: "Sign out" })) signOutTill().catch((e) => toast.error((e as Error).message)); } },
               ...(cashier.role !== "cashier" ? [{ label: "Back to HQ", on: () => { window.location.href = "/admin"; } }] : []),
             ].map((x) => (

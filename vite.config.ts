@@ -39,7 +39,7 @@ export default defineConfig(({ mode }) => ({
         globIgnores: ["**/images/**"],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /\.html$/],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {

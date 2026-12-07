@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to sell · Toyes Tech POS</title>
+<style>
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f4f4f5; font-family: "Plus Jakarta Sans", Arial, Helvetica, sans-serif; color: #111114; }
+  .sheet { width: 186mm; min-height: 270mm; margin: 16px auto; background: #fff; padding: 12mm; border-radius: 6px; box-shadow: 0 4px 24px rgba(0,0,0,.08); }
+  .bar { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 3px solid #E11414; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 40px; height: 40px; border-radius: 10px; background: #E11414; color: #fff; font-weight: 800; font-size: 20px; display: flex; align-items: center; justify-content: center; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
+  .sub { margin: 2px 0 0; font-size: 13px; color: #555; }
+  .url { font-size: 13px; font-weight: 700; text-align: right; }
+  .url span { display: block; font-weight: 500; color: #555; }
+  h2 { font-size: 15px; margin: 16px 0 8px; text-transform: uppercase; letter-spacing: .08em; color: #E11414; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .step { border: 2px solid #111114; border-radius: 12px; padding: 12px; }
+  .n { width: 30px; height: 30px; border-radius: 50%; background: #111114; color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .step b { display: block; font-size: 17px; margin: 8px 0 4px; }
+  .step p { margin: 0; font-size: 12.5px; line-height: 1.45; color: #333; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card { border: 1px solid #ddd; border-radius: 12px; padding: 10px 12px; }
+  .card b { font-size: 13.5px; }
+  .card p { margin: 3px 0 0; font-size: 12px; line-height: 1.45; color: #333; }
+  .card p b { font-size: inherit; }
+  .keys { display: flex; flex-wrap: wrap; gap: 8px; }
+  .key { border: 1px solid #ccc; border-radius: 10px; padding: 8px 10px; font-size: 12.5px; }
+  kbd { font-family: inherit; font-weight: 800; border: 1.5px solid #111; border-bottom-width: 3px; border-radius: 6px; padding: 1px 6px; margin-right: 6px; background: #fff; }
+  .dont { background: #fff5f5; border-color: #f3c4c4; }
+  .foot { margin-top: 14px; padding-top: 8px; border-top: 1px solid #ddd; font-size: 11px; color: #666; display: flex; justify-content: space-between; }
+  .print { position: fixed; right: 16px; bottom: 16px; background: #E11414; color: #fff; border: 0; border-radius: 12px; padding: 14px 20px; font-weight: 800; font-size: 15px; cursor: pointer; box-shadow: 0 8px 24px rgba(225,20,20,.35); }
+  @media print { body { background: #fff; } .sheet { margin: 0; box-shadow: none; padding: 0; width: auto; min-height: 0; } .print { display: none; } }
+</style>
+</head>
+<body>
+<button class="print" onclick="window.print()">Print this sheet</button>
+<div class="sheet">
+  <div class="bar">
+    <div class="brand">
+      <div class="logo">T.</div>
+      <div><h1>How to sell</h1><p class="sub">Toyes Tech POS · keep this at the counter</p></div>
+    </div>
+    <div class="url">toyes-tech.vercel.app/pos<span>Open it in Chrome</span></div>
+  </div>
+
+  <h2>A sale in 3 taps</h2>
+  <div class="steps">
+    <div class="step"><div class="n">1</div><b>Tap the product</b><p>Tap again for 2. Tap the round <b style="display:inline;font-size:inherit">−</b> on the card to take one off. Or type / scan in the search box.</p></div>
+    <div class="step"><div class="n">2</div><b>Tap Charge</b><p>The big red button shows the total. Collect the money from the customer.</p></div>
+    <div class="step"><div class="n">3</div><b>Tap Paid</b><p><b style="display:inline;font-size:inherit">Paid · print receipt</b> (or don't print). The screen clears for the next customer.</p></div>
+  </div>
+
+  <h2>Busy counter</h2>
+  <div class="grid">
+    <div class="card"><b>Customer still deciding?</b><p>Tap <b>Hold</b>, serve the next person, then bring it back from <b>Held</b> at the top of the sale.</p></div>
+    <div class="card"><b>Item not in the system?</b><p>Tap <b>Quick sale</b>, type the price (name is optional), tap <b>Add to sale</b>.</p></div>
+    <div class="card"><b>Product says "Enter price"?</b><p>Tap it and type what the customer is paying. Typing <b>5k</b> means ₦5,000.</p></div>
+    <div class="card"><b>Giving a discount?</b><p>Type it in the <b>Discount</b> box (₦ or %), or change the price on the item. Cashiers have a limit.</p></div>
+    <div class="card"><b>Wrong item added?</b><p>Tap the bin icon next to it, or <b>Clear</b> to start the whole sale again.</p></div>
+    <div class="card"><b>Reprint a receipt?</b><p>Menu (☰ top right) → <b>Today's sales</b> → <b>Receipt</b> → <b>Print receipt</b>.</p></div>
+  </div>
+
+  <h2>Laptop shortcuts</h2>
+  <div class="keys">
+    <div class="key"><kbd>F2</kbd>Search</div>
+    <div class="key"><kbd>F4</kbd>Quick sale</div>
+    <div class="key"><kbd>F9</kbd>Charge</div>
+    <div class="key"><kbd>Enter</kbd>Paid · print receipt</div>
+    <div class="key"><kbd>Scan</kbd>barcode adds the item</div>
+  </div>
+
+  <h2>Good to know</h2>
+  <div class="grid">
+    <div class="card"><b>No internet? Keep selling.</b><p>Sales are saved on the computer and send by themselves when the internet is back. The pill at the top shows how many are waiting.</p></div>
+    <div class="card"><b>Your shift</b><p>Your manager switches you <b>on shift</b> before you can sign in, and <b>off</b> when you leave. Sales are always in your own name.</p></div>
+    <div class="card"><b>Changing person</b><p>Menu (☰) → <b>Sign out (switch person)</b>. The next person signs in with their own username and password.</p></div>
+    <div class="card dont"><b>Never share your password</b><p>Every sale is recorded under the person signed in. If someone uses your account, it's on your name.</p></div>
+  </div>
+
+  <div class="foot"><span>Problem? Call your manager.</span><span>Toyes Tech · +234 902 303 6748</span></div>
+</div>
+</body>
+</html>
