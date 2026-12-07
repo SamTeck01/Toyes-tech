@@ -10,9 +10,11 @@ export const printReceipt = (selector = ".print-area .receipt") => {
   Object.assign(frame.style, { position: "fixed", right: "0", bottom: "0", width: "0", height: "0", border: "0" });
   document.body.appendChild(frame);
   const doc = frame.contentDocument!;
-  // Copy the app's styles, with absolute links so they load inside the frame.
-  const styles = Array.from(document.querySelectorAll<HTMLStyleElement | HTMLLinkElement>('style, link[rel="stylesheet"]'))
-    .map((n) => (n instanceof HTMLLinkElement ? `<link rel="stylesheet" href="${n.href}">` : n.outerHTML)).join("");
+  // Copy the app's CSS rules as text (no network, nothing to wait for), so the receipt always prints styled.
+  const css = Array.from(document.styleSheets).map((sheet) => {
+    try { return Array.from(sheet.cssRules).map((r) => r.cssText).join("\n"); } catch { return ""; } // cross-site sheets (fonts) are skipped
+  }).join("\n");
+  const styles = `<style>${css}</style>`;
   doc.open();
   doc.write(`<!doctype html><html><head><meta charset="utf-8">${styles}
     <style>
@@ -27,11 +29,6 @@ export const printReceipt = (selector = ".print-area .receipt") => {
     frame.contentWindow?.print();
     setTimeout(() => frame.remove(), 1500);
   };
-  // Wait until the copied stylesheets (and fonts) have actually loaded, otherwise the receipt prints unstyled.
-  const links = Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
-  const loaded = links.map((l) => (l.sheet ? Promise.resolve() : new Promise<void>((res) => { l.onload = () => res(); l.onerror = () => res(); })));
-  const timeout = new Promise<void>((res) => setTimeout(res, 3000));
-  Promise.race([Promise.all(loaded), timeout])
-    .then(() => (doc.fonts ? Promise.race([doc.fonts.ready, timeout]) : undefined))
-    .then(() => setTimeout(go, 150));
+  // Styles are inline, so the frame is ready as soon as it is written.
+  setTimeout(go, 200);
 };
