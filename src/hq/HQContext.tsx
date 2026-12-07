@@ -21,7 +21,11 @@ const Ctx = createContext<HQ | null>(null);
 export const errMsg = (e: unknown) => {
   const m = (e as { message?: string })?.message ?? String(e);
   if (/failed to fetch|network/i.test(m)) return "No internet connection. Try again when you're back online.";
-  if (/jwt|not signed in/i.test(m)) return "Your session expired. Please sign in again.";
+  if (/jwt|not signed in|permission denied/i.test(m)) {
+    // The sign-in has expired or was cut off: send them to sign in again instead of showing a database error.
+    void supabase?.auth.signOut();
+    return "Your sign-in has expired. Please sign in again.";
+  }
   return m;
 };
 

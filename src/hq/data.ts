@@ -1,3 +1,4 @@
+import { errMsg } from "@/hq/HQContext";
 import { supabase } from "@/lib/supabase";
 import type { LocalSale } from "@/pos/localdb";
 
@@ -33,7 +34,7 @@ export const fetchSales = async (opts: { from: string; to?: string; storeId?: st
   if (opts.to) q = q.lt("created_at", opts.to);
   if (opts.storeId) q = q.eq("store_id", opts.storeId);
   const { data, error } = await q;
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(errMsg(error));
   return (data ?? []).map((s) => ({
     ...s,
     subtotal: num(s.subtotal),

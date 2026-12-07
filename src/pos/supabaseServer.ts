@@ -8,7 +8,9 @@ export const classify = (error: Pick<PostgrestError, "code" | "message"> & { sta
   const msg = error.message || "Unknown error";
   if (typeof navigator !== "undefined" && !navigator.onLine) return new NetworkError(msg);
   if (/failed to fetch|network|load failed|timeout|fetch failed/i.test(msg) || (!error.code && !error.status)) return new NetworkError(msg);
-  if (error.code?.startsWith("PGRST3") || error.status === 401 || /jwt|not signed in/i.test(msg)) return new AuthError(msg);
+  // No valid sign-in (expired/cut-off session falls back to the public key, which can't touch sales): not the
+  // sale's fault, so keep it waiting and ask for a sign-in instead of marking it failed.
+  if (error.code?.startsWith("PGRST3") || error.code === "42501" || error.status === 401 || /jwt|not signed in|permission denied/i.test(msg)) return new AuthError(msg);
   if (error.status && error.status >= 500) return new NetworkError(msg); // server hiccup: retry later
   return new RejectedError(msg);
 };
