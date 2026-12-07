@@ -10,6 +10,7 @@ import { recordSale, computeTotals, subscribe, syncNow, retryFailed, type Device
 import { signOutTill, type Me } from "@/pos/session";
 import { searchProducts } from "@/lib/search";
 import { supabase } from "@/lib/supabase";
+import { printReceipt } from "@/lib/printReceipt";
 import { formatPrice } from "@/lib/format";
 import PosReceipt from "./PosReceipt";
 import MoneyInput, { parse as parseMoney, selectAllOnFocus, MAX_PRICE } from "@/components/MoneyInput";
@@ -225,7 +226,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
       toast.success(navigator.onLine ? `Sale saved · ${sale.receipt_no}` : `Sale saved offline · ${sale.receipt_no} · will sync when back online`);
       if (print) {
         setCompleted(sale);
-        setTimeout(() => { window.print(); setCompleted(null); searchRef.current?.focus(); }, 300);
+        setTimeout(() => { printReceipt(); setCompleted(null); searchRef.current?.focus(); }, 300);
       } else searchRef.current?.focus();
     } catch (e) {
       toast.error((e as Error).message);
@@ -529,7 +530,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
           </DialogHeader>
           {reprint && <div className="print-area rounded-xl border border-line"><PosReceipt sale={reprint} store={storeInfo} /></div>}
           <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => window.print()} className="rounded-xl bg-primary py-3 text-sm font-bold text-white">Print receipt</button>
+            <button onClick={() => printReceipt()} className="rounded-xl bg-primary py-3 text-sm font-bold text-white">Print receipt</button>
             <button onClick={() => setReprint(null)} className="rounded-xl border border-line py-3 text-sm font-bold">Close</button>
           </div>
         </DialogContent>

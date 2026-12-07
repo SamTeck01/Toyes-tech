@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { printReceipt } from "@/lib/printReceipt";
 import { SkeletonRows } from "@/components/hq/kit";
 import Picker from "@/components/hq/Picker";
 import { Helmet } from "react-helmet-async";
@@ -163,7 +164,7 @@ const HQSales = () => {
         <DialogContent className="max-h-[92dvh] max-w-sm overflow-y-auto">
           <DialogHeader><DialogTitle>Receipt {viewing?.receipt_no}</DialogTitle><DialogDescription>Reprint for the customer.</DialogDescription></DialogHeader>
           {viewing && <div className="print-area rounded-xl border border-line"><PosReceipt sale={asReceipt(viewing, storeName(viewing.store_id), names.get(viewing.cashier_id) ?? "")} store={stores.find((x) => x.id === viewing.store_id)} /></div>}
-          <button onClick={() => window.print()} className="w-full rounded-xl bg-primary py-3 text-sm font-bold text-white">Print receipt</button>
+          <button onClick={() => printReceipt()} className="w-full rounded-xl bg-primary py-3 text-sm font-bold text-white">Print receipt</button>
         </DialogContent>
       </Dialog>
 
