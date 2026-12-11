@@ -24,18 +24,27 @@ export interface SaleRow {
 
 const num = (x: unknown) => Number(x ?? 0);
 
+/** The server hands back at most 1,000 rows per request, so bigger periods are read page by page. */
 export const fetchSales = async (opts: { from: string; to?: string; storeId?: string; limit?: number }) => {
-  let q = supabase!
-    .from("sales")
-    .select("*, sale_lines(product_id,name,unit_price,quantity)")
-    .gte("created_at", opts.from)
-    .order("created_at", { ascending: false })
-    .limit(opts.limit ?? 1000);
-  if (opts.to) q = q.lt("created_at", opts.to);
-  if (opts.storeId) q = q.eq("store_id", opts.storeId);
-  const { data, error } = await q;
-  if (error) throw new Error(errMsg(error));
-  return (data ?? []).map((s) => ({
+  const want = opts.limit ?? 1000;
+  const PAGE = 1000;
+  const rows: Record<string, unknown>[] = [];
+  for (let start = 0; start < want; start += PAGE) {
+    let q = supabase!
+      .from("sales")
+      .select("*, sale_lines(product_id,name,unit_price,quantity)")
+      .gte("created_at", opts.from)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(start, Math.min(want, start + PAGE) - 1);
+    if (opts.to) q = q.lt("created_at", opts.to);
+    if (opts.storeId) q = q.eq("store_id", opts.storeId);
+    const { data, error } = await q;
+    if (error) throw new Error(errMsg(error));
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < Math.min(PAGE, want - start)) break;
+  }
+  return rows.map((s: any) => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
     ...s,
     subtotal: num(s.subtotal),
     discount: num(s.discount),

@@ -21,7 +21,8 @@ const HQLayout = () => {
       label: "Business",
       items: [
         { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
-        { to: "/admin/sales", label: "Sales", icon: TrendingUp },
+        { to: "/admin/sales", label: "Sales", icon: ShoppingBag },
+        { to: "/admin/reports", label: "Reports", icon: TrendingUp },
         { to: "/admin/inventory", label: "Inventory", icon: Package },
         { to: "/admin/products", label: "Products", icon: Tag },
       ],
@@ -122,9 +123,9 @@ const HQLayout = () => {
         <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
           {[
             { to: "/admin", label: "Home", icon: LayoutDashboard, end: true },
-            { to: "/admin/sales", label: "Sales", icon: TrendingUp },
+            { to: "/admin/sales", label: "Sales", icon: ShoppingBag },
+            { to: "/admin/reports", label: "Reports", icon: TrendingUp },
             { to: "/admin/inventory", label: "Stock", icon: Package },
-            { to: "/admin/products", label: "Products", icon: Tag },
           ].map((t) => (
             <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => cn("flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold", isActive ? "text-primary" : "text-ink/70")}>
               <t.icon className="h-6 w-6" />{t.label}

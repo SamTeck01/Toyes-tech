@@ -33,8 +33,8 @@ const Overview = () => {
     const load = async () => {
       try {
         const [s, pv, n, inv] = await Promise.all([
-          fetchSales({ from: startOfDay(days - 1), limit: 5000 }),
-          fetchSales({ from: startOfDay(days * 2 - 1), to: startOfDay(days - 1), limit: 5000 }),
+          fetchSales({ from: startOfDay(days - 1), limit: 20000 }),
+          fetchSales({ from: startOfDay(days * 2 - 1), to: startOfDay(days - 1), limit: 20000 }),
           fetchStaffNames(),
           supabase!.from("inventory").select("store_id,qty,low_stock_at,products(name)").order("qty").limit(200),
         ]);
