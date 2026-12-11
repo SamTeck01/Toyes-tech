@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { printReceipt } from "@/lib/printReceipt";
 import { SkeletonRows } from "@/components/hq/kit";
@@ -6,18 +7,25 @@ import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useHQ, rpc } from "@/hq/HQContext";
-import { fetchSales, fetchStaffNames, startOfDay, asReceipt, type SaleRow } from "@/hq/data";
+import { fetchSales, fetchStaffNames, startOfDay, asReceipt, takings, type SaleRow } from "@/hq/data";
 import { formatPrice } from "@/lib/format";
 import PosReceipt from "@/pages/pos/PosReceipt";
 import { Pill } from "@/components/hq/kit";
 
 const RANGES = { today: ["Today", 0], yesterday: ["Yesterday", 1], week: ["Last 7 days", 6], month: ["Last 30 days", 29] } as const;
-type Range = keyof typeof RANGES;
+type Range = keyof typeof RANGES | "day";
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const shiftDay = (v: string, n: number) => { const d = new Date(v + "T12:00:00"); d.setDate(d.getDate() + n); return ymd(d); };
 const card = "rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(16,16,20,0.04)] p-5";
 
 const HQSales = () => {
   const { stores, canManage, isOwner } = useHQ();
-  const [range, setRange] = useState<Range>("today");
+  const [params, setParams] = useSearchParams();
+  const urlDay = params.get("day");
+  const [range, setRangeState] = useState<Range>(urlDay ? "day" : "today");
+  const [day, setDayState] = useState(urlDay ?? ymd(new Date()));
+  const setRange = (r: Range) => { setRangeState(r); if (r !== "day") setParams({}, { replace: true }); else setParams({ day }, { replace: true }); };
+  const setDay = (v: string) => { if (!v || v > ymd(new Date())) return; setDayState(v); setRangeState("day"); setParams({ day: v }, { replace: true }); };
   const [storeId, setStoreId] = useState("");
   const [sales, setSales] = useState<SaleRow[] | null>(null);
   const [names, setNames] = useState<Map<string, string>>(new Map());
@@ -28,9 +36,12 @@ const HQSales = () => {
 
   const load = async () => {
     try {
-      const days = RANGES[range][1];
+      const dayFrom = new Date(day + "T00:00:00");
+      const dayTo = new Date(dayFrom); dayTo.setDate(dayTo.getDate() + 1);
+      const from = range === "day" ? dayFrom.toISOString() : startOfDay(RANGES[range][1]);
+      const to = range === "day" ? dayTo.toISOString() : range === "yesterday" ? startOfDay(0) : undefined;
       const [s, n] = await Promise.all([
-        fetchSales({ from: startOfDay(days), to: range === "yesterday" ? startOfDay(0) : undefined, storeId: storeId || undefined }),
+        fetchSales({ from, to, storeId: storeId || undefined, limit: 20000 }),
         fetchStaffNames(),
       ]);
       setSales(s);
@@ -44,7 +55,7 @@ const HQSales = () => {
     setSales(null);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [range, storeId]);
+  }, [range, storeId, day]);
 
   const done = (sales ?? []).filter((s) => s.status === "completed");
   const revenue = done.reduce((t, s) => t + s.total, 0);
@@ -67,7 +78,7 @@ const HQSales = () => {
     const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
-    a.download = `toyes-sales-${range}.csv`;
+    a.download = `toyes-sales-${range === "day" ? day : range}.csv`;
     a.click();
   };
 
@@ -75,16 +86,22 @@ const HQSales = () => {
     <div className="space-y-6">
       <Helmet><title>Sales | Toyes Tech HQ</title></Helmet>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display text-[28px] font-extrabold tracking-tight md:text-[32px]">Sales</h1>
+        <div><h1 className="font-display text-[28px] font-extrabold tracking-tight md:text-[32px]">Sales</h1>{range === "day" && <p className="text-sm text-ink/70">{new Date(day + "T12:00:00").toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>}</div>
         <div className="flex gap-2">
           <button onClick={() => window.print()} className="hidden md:inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-semibold text-ink shadow-[0_1px_2px_rgba(16,16,20,0.04)] transition hover:border-ink/25 hover:bg-stone-50 disabled:opacity-40">Print</button>
           <button onClick={exportCsv} disabled={!sales?.length} className="inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-semibold text-ink shadow-[0_1px_2px_rgba(16,16,20,0.04)] transition hover:border-ink/25 hover:bg-stone-50 disabled:opacity-40 disabled:opacity-40"><span className="md:hidden">Export</span><span className="hidden md:inline">Export to Excel (CSV)</span></button>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {(Object.keys(RANGES) as Range[]).map((r) => (
+        {(Object.keys(RANGES) as (keyof typeof RANGES)[]).map((r) => (
           <button key={r} onClick={() => setRange(r)} className={`rounded-full px-4 py-2 text-sm font-bold ${range === r ? "bg-ink text-white shadow-sm" : "border border-line bg-white"}`}>{RANGES[r][0]}</button>
         ))}
+        {/* Any single day: pick it, or step a day back / forward. */}
+        <div className={`flex items-center overflow-hidden rounded-full ${range === "day" ? "bg-ink text-white shadow-sm" : "border border-line bg-white"}`}>
+          <button onClick={() => setDay(shiftDay(day, -1))} aria-label="Day before" className="px-3 py-2 text-sm font-bold">‹</button>
+          <input type="date" value={day} max={ymd(new Date())} onChange={(e) => setDay(e.target.value)} onFocus={() => range !== "day" && setDay(day)} aria-label="Pick a day" className={`bg-transparent py-2 text-sm font-bold outline-none ${range === "day" ? "[color-scheme:dark]" : ""}`} />
+          <button onClick={() => setDay(shiftDay(day, 1))} disabled={day >= ymd(new Date())} aria-label="Next day" className="px-3 py-2 text-sm font-bold disabled:opacity-30">›</button>
+        </div>
         {isOwner && (
           <Picker ariaLabel="Store" className="h-10 w-auto min-w-[160px] rounded-full" value={storeId || "all"} onChange={(v) => setStoreId(v === "all" ? "" : v)} options={[{ value: "all", label: "All stores" }, ...stores.map((s) => ({ value: s.id, label: s.name }))]} />
         )}
@@ -95,6 +112,8 @@ const HQSales = () => {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <div className={card}><p className="text-sm text-ink/70">Revenue</p><p className="mt-1 text-2xl font-extrabold tabular-nums">{formatPrice(revenue)}</p><p className="text-xs text-ink/70">{done.length} sales</p></div>
           <div className={card}><p className="text-sm text-ink/70">Discounts given</p><p className="mt-1 text-xl font-extrabold tabular-nums">{formatPrice((sales ?? []).filter((s) => s.status === "completed").reduce((t, s) => t + s.discount, 0))}</p></div>
+          <div className={card}><p className="text-sm text-ink/70">Cash</p><p className="mt-1 text-xl font-extrabold tabular-nums">{formatPrice(takings(sales ?? []).cash)}</p><p className="text-xs text-ink/70">after change</p></div>
+          <div className={card}><p className="text-sm text-ink/70">Transfer / card</p><p className="mt-1 text-xl font-extrabold tabular-nums">{formatPrice(takings(sales ?? []).transfer + takings(sales ?? []).card)}</p></div>
           <div className={card}><p className="text-sm text-ink/70">Refunds</p><p className="mt-1 text-xl font-extrabold">{(sales ?? []).filter((s) => s.status === "refunded").length}</p></div>
         </div>
         <div className="grid gap-6 lg:grid-cols-2">

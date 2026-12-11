@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Helmet } from "react-helmet-async";
+import { useNavigate } from "react-router-dom";
 import { useHQ } from "@/hq/HQContext";
 import { fetchSales, fetchStaffNames, takings, type SaleRow } from "@/hq/data";
 import { supabase } from "@/lib/supabase";
@@ -65,6 +66,7 @@ const Bars = ({ rows, money = true }: { rows: { label: string; value: number; su
 /** Sales analytics: any period, any store, compared with the period before. Everything can be downloaded. */
 const Reports = () => {
   const { stores, isOwner } = useHQ();
+  const navigate = useNavigate();
   const [preset, setPreset] = useState<Preset>("7d");
   const [custom, setCustom] = useState({ from: ymd(new Date(Date.now() - 6 * DAY)), to: ymd(new Date()) });
   const [storeId, setStoreId] = useState("");
@@ -402,13 +404,13 @@ const Reports = () => {
         </Panel>
       </div>
 
-      <Panel title="Day by day" padded={false} action={<button onClick={exportDaily} disabled={!daily.length} className={btn.ghost}><Upload className="h-3.5 w-3.5" /> Download</button>}>
+      <Panel title={<>Day by day <span className="ml-1 text-xs font-medium text-ink/60">tap a day to see its receipts</span></>} padded={false} action={<button onClick={exportDaily} disabled={!daily.length} className={btn.ghost}><Upload className="h-3.5 w-3.5" /> Download</button>}>
         {daily.length === 0 ? <EmptyState icon={TrendingUp} title="No sales in this period" /> : (
           <div className={table.wrap}>
             <table className={`${table.table} whitespace-nowrap`}>
               <thead className={table.thead}><tr><th className={table.th}>Day</th><th className={`${table.th} text-right`}>Sales</th><th className={`${table.th} text-right`}>Revenue</th><th className={`${table.th} text-right`}>Cash</th><th className={`${table.th} text-right`}>Transfer</th><th className={`${table.th} text-right`}>Card</th><th className={`${table.th} text-right`}>Refunds</th><th className={table.th}>Receipts</th></tr></thead>
               <tbody>{daily.map((d) => (
-                <tr key={d.day} className={table.tr}>
+                <tr key={d.day} className={`${table.tr} cursor-pointer`} onClick={() => navigate(`/admin/sales?day=${d.day}`)} title="See every receipt for this day">
                   <td className={`${table.td} font-semibold`}>{new Date(d.day + "T12:00:00").toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" })}</td>
                   <td className={table.num}>{d.sales}</td>
                   <td className={table.num}>{formatPrice(d.revenue)}</td>
