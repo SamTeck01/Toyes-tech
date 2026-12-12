@@ -45,10 +45,14 @@ export const supabaseServer: PosServer = {
       Object.assign(products, legacy);
     }
     for (const r of [products, inventory, staff]) if (r.error) throw classify({ ...r.error, status: r.status });
+    // Recent sales as HQ has them, so corrections made in HQ reach the till. Optional: ignored if it fails.
+    const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
+    const times = await sb.from("sales").select("id,created_at,status").eq("store_id", storeId).gte("synced_at", since).limit(1000);
     return {
       products: (products.data ?? []).map((p) => ({ ...p, base_price: Number(p.base_price) })) as LocalProduct[],
       inventory: (inventory.data ?? []).map((i) => ({ ...i, price: i.price == null ? null : Number(i.price) })) as LocalInventory[],
       staff: (staff.data ?? []) as LocalStaff[],
+      saleTimes: times.error ? [] : (times.data ?? []) as { id: string; created_at: string; status: string }[],
     };
   },
   async notify() {

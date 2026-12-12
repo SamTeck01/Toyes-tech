@@ -15,7 +15,7 @@ export class RejectedError extends Error {}
 export interface PosServer {
   submitSale(payload: Record<string, unknown>): Promise<void>;
   saveShift(payload: Record<string, unknown>): Promise<void>;
-  pull(storeId: string): Promise<{ products: LocalProduct[]; inventory: LocalInventory[]; staff: LocalStaff[] }>;
+  pull(storeId: string): Promise<{ products: LocalProduct[]; inventory: LocalInventory[]; staff: LocalStaff[]; saleTimes?: { id: string; created_at: string; status: string }[] }>;
   notify(): Promise<void>;
 }
 
@@ -241,6 +241,15 @@ export const syncNow = (): Promise<void> => {
           await localDb.inventory.bulkPut(data.inventory.map((i) => ({ ...i, qty: i.qty - (pendingQty.get(i.product_id) ?? 0) })));
           await localDb.staff.clear();
           await localDb.staff.bulkPut(data.staff);
+          // HQ may correct a sale (a date fixed after a wrong laptop clock, a refund made in HQ): keep this till's copy the same.
+          for (const t of data.saleTimes ?? []) {
+            const local = await localDb.sales.get(t.id);
+            if (!local || local.sync !== "synced") continue;
+            const patch: Partial<typeof local> = {};
+            if (new Date(local.created_at).getTime() !== new Date(t.created_at).getTime()) patch.created_at = new Date(t.created_at).toISOString();
+            if (t.status === "refunded" && local.status !== "refunded") patch.status = "refunded";
+            if (Object.keys(patch).length) await localDb.sales.update(t.id, patch);
+          }
         });
       }
       emit({ problem: "none", message: undefined, lastSyncAt: new Date().toISOString() });
