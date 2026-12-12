@@ -1,4 +1,4 @@
-import { setAppBusy } from "@/lib/autoUpdate";
+import { setAppBusy, checkForUpdate } from "@/lib/autoUpdate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -63,7 +63,7 @@ const StatusPill = ({ onReauth }: { onReauth: () => void }) => {
           ? s.syncing ? `Syncing ${s.pending}…` : `${s.pending} waiting to sync`
           : "Online · all synced";
   return (
-    <button onClick={() => (s.problem === "auth" ? onReauth() : s.failed ? retryFailed() : syncNow())} title={s.message} className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset transition hover:brightness-125 ${tone}`}>
+    <button onClick={() => (s.problem === "auth" ? onReauth() : s.failed ? retryFailed() : (void syncNow(), void checkForUpdate()))} title={s.message} className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset transition hover:brightness-125 ${tone}`}>
       <span className={`h-2 w-2 rounded-full ${s.failed ? "bg-red-500" : offline ? "bg-stone-400" : s.pending || s.problem === "auth" ? "bg-amber-500" : "bg-emerald-500"} ${s.syncing ? "animate-pulse" : ""}`} />
       <span className="max-w-[220px] truncate">{label}</span>
     </button>
@@ -620,7 +620,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
           <div className="mt-6 space-y-2">
             {[
               { label: "Today's sales", on: () => setHistoryOpen(true) },
-              { label: "Sync now", on: () => void syncNow() },
+              { label: "Sync now", on: () => { void syncNow(); void checkForUpdate(); } },
               { label: "How to sell (print the sheet)", on: () => { window.open("/how-to-sell.html", "_blank"); } },
               { label: "Sign out (switch person)", on: async () => { if (await confirmAction({ title: "Sign out of this POS?", body: "The next person signs in with their own username and password.", confirm: "Sign out" })) signOutTill().catch((e) => toast.error((e as Error).message)); } },
               ...(cashier.role !== "cashier" ? [{ label: "Back to HQ", on: () => { window.location.href = "/admin"; } }] : []),

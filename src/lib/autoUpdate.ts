@@ -40,7 +40,8 @@ export const setAppBusy = (b: boolean) => {
   if (!b && pending) void apply(pending);
 };
 
-const check = async () => {
+/** Look for a newer version now (on open, when the app comes back on screen, and on "Sync now"). */
+export const checkForUpdate = async () => {
   if (!navigator.onLine) return;
   try {
     const r = await fetch(`/version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -55,9 +56,6 @@ const check = async () => {
 export const startAutoUpdate = () => {
   registerSW({ immediate: true, onRegisteredSW(_url, r) { reg = r; } });
   if (import.meta.env.DEV) return;
-  void check();
-  setInterval(() => void check(), 60_000);
-  addEventListener("focus", () => void check());
-  addEventListener("online", () => void check());
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void check(); });
+  void checkForUpdate();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void checkForUpdate(); });
 };
