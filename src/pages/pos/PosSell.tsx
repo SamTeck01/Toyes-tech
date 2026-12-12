@@ -73,11 +73,16 @@ const StatusPill = ({ onReauth }: { onReauth: () => void }) => {
 const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff; me: Me }) => {
   const products = useLiveQuery(() => localDb.products.toArray(), [], []);
   const inventory = useLiveQuery(() => localDb.inventory.toArray(), [], []);
+  // Sales list on this till: today by default, or any day the cashier picks.
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const [histDay, setHistDay] = useState(() => ymd(new Date()));
+  const isToday = histDay === ymd(new Date());
+  const shiftDay = (n: number) => { const d = new Date(histDay + "T12:00:00"); d.setDate(d.getDate() + n); const v = ymd(d); if (v <= ymd(new Date())) setHistDay(v); };
   const todaysSales = useLiveQuery(() => {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    return localDb.sales.where("created_at").aboveOrEqual(start.toISOString()).reverse().toArray();
-  }, [], []);
+    const start = new Date(histDay + "T00:00:00");
+    const end = new Date(start); end.setDate(end.getDate() + 1);
+    return localDb.sales.where("created_at").between(start.toISOString(), end.toISOString(), true, false).reverse().toArray();
+  }, [histDay], []);
   // Store address and phone for the receipt: cached so receipts print the same offline.
   const storeInfo = useLiveQuery(() => getMeta<{ address: string | null; phone: string | null } | undefined>(`store_info:${device.store_id}`, undefined), [device.store_id]);
   useEffect(() => {
@@ -619,7 +624,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
           <SheetHeader><SheetTitle>{cashier.full_name}</SheetTitle><SheetDescription>{device.store_name} · POS {device.device_code} · signed in as {me.username}</SheetDescription></SheetHeader>
           <div className="mt-6 space-y-2">
             {[
-              { label: "Today's sales", on: () => setHistoryOpen(true) },
+              { label: "Sales by day", on: () => { setHistDay(ymd(new Date())); setHistoryOpen(true); } },
               { label: "Sync now", on: () => { void syncNow(); void checkForUpdate(); } },
               { label: "How to sell (print the sheet)", on: () => { window.open("/how-to-sell.html", "_blank"); } },
               { label: "Sign out (switch person)", on: async () => { if (await confirmAction({ title: "Sign out of this POS?", body: "The next person signs in with their own username and password.", confirm: "Sign out" })) signOutTill().catch((e) => toast.error((e as Error).message)); } },
@@ -636,9 +641,27 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
       <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
           <SheetHeader>
-            <SheetTitle>Today on this POS</SheetTitle>
+            <SheetTitle>{isToday ? "Today on this POS" : new Date(histDay + "T12:00:00").toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" })}</SheetTitle>
             <SheetDescription>{todaysSales.filter((s) => s.status === "completed").length} sales · {formatPrice(todaysSales.filter((s) => s.status === "completed").reduce((t, s) => t + s.total, 0))}</SheetDescription>
           </SheetHeader>
+          {/* Pick any day, or step one day back / forward. */}
+          <div className="mt-3 flex items-center gap-2">
+            <button onClick={() => shiftDay(-1)} aria-label="Day before" className="rounded-lg border border-line px-3 py-2 text-sm font-bold">‹</button>
+            <input type="date" value={histDay} max={ymd(new Date())} onChange={(e) => e.target.value && setHistDay(e.target.value)} aria-label="Pick a day" className="flex-1 rounded-lg border border-line px-3 py-2 text-sm font-semibold" />
+            <button onClick={() => shiftDay(1)} disabled={isToday} aria-label="Next day" className="rounded-lg border border-line px-3 py-2 text-sm font-bold disabled:opacity-30">›</button>
+            {!isToday && <button onClick={() => setHistDay(ymd(new Date()))} className="rounded-lg px-2 py-2 text-xs font-bold text-primary">Today</button>}
+          </div>
+          {(() => {
+            const done = todaysSales.filter((s) => s.status === "completed");
+            const cash = done.reduce((t, s) => t + s.payments.filter((p) => p.method === "cash").reduce((a, p) => a + p.amount, 0) - s.change_given, 0);
+            const other = done.reduce((t, s) => t + s.payments.filter((p) => p.method !== "cash").reduce((a, p) => a + p.amount, 0), 0);
+            return done.length ? (
+              <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                <div className="rounded-lg bg-stone-100 px-3 py-2"><p className="text-xs text-ink/70">Cash</p><p className="font-bold tabular-nums">{formatPrice(cash)}</p></div>
+                <div className="rounded-lg bg-stone-100 px-3 py-2"><p className="text-xs text-ink/70">Transfer / card</p><p className="font-bold tabular-nums">{formatPrice(other)}</p></div>
+              </div>
+            ) : null;
+          })()}
           <ul className="mt-4 divide-y divide-line">
             {todaysSales.map((s) => (
               <li key={s.id} className="flex items-center justify-between gap-2 py-3">
@@ -654,7 +677,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
               </li>
             ))}
           </ul>
-          {todaysSales.length === 0 && <p className="py-10 text-center text-sm text-ink/70">No sales yet today.</p>}
+          {todaysSales.length === 0 && <p className="py-10 text-center text-sm text-ink/70">{isToday ? "No sales yet today." : "No sales on this day on this POS."}</p>}
           <p className="mt-4 text-xs text-ink/70">Refunds are done by a manager in the admin.</p>
         </SheetContent>
       </Sheet>
