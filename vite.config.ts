@@ -3,8 +3,18 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { VitePWA } from "vite-plugin-pwa";
 
+// Every build gets an id. The app compares it with /version.json to know when a newer version is live.
+const BUILD_ID = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || String(Date.now());
+const versionFile = () => ({
+  name: "version-file",
+  generateBundle() {
+    (this as unknown as { emitFile: (f: object) => void }).emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ v: BUILD_ID }) });
+  },
+});
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   server: {
     host: "::",
     port: 8080,
@@ -14,6 +24,7 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     react(),
+    versionFile(),
     // Makes the site installable and lets the POS open with no internet: the app's code is stored
     // on the device; product photos are cached as they are seen; database calls are never cached.
     VitePWA({

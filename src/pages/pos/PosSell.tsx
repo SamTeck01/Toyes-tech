@@ -1,3 +1,4 @@
+import { setAppBusy } from "@/lib/autoUpdate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -98,6 +99,8 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
   const [discountMode, setDiscountMode] = useState<"amount" | "percent">("amount");
   const [customer, setCustomer] = useState({ name: "", phone: "" });
   const [payOpen, setPayOpen] = useState(false);
+  // Updates wait until the till is not in the middle of a sale.
+  useEffect(() => { setAppBusy(lines.length > 0 || payOpen); return () => setAppBusy(false); }, [lines.length, payOpen]);
   const [method, setMethod] = useState<PaymentMethod | "split">("cash");
   const [tendered, setTendered] = useState("");
   const [split, setSplit] = useState<{ method: PaymentMethod; amount: string }[]>([{ method: "cash", amount: "" }, { method: "transfer", amount: "" }]);
