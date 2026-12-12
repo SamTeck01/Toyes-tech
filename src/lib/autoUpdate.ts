@@ -57,5 +57,7 @@ export const startAutoUpdate = () => {
   registerSW({ immediate: true, onRegisteredSW(_url, r) { reg = r; } });
   if (import.meta.env.DEV) return;
   void checkForUpdate();
+  // A till stays open on screen all day, so also look every 30 minutes (one ~30-byte request).
+  setInterval(() => void checkForUpdate(), 30 * 60_000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void checkForUpdate(); });
 };
