@@ -14,15 +14,12 @@ const Security = () => {
   const [myEmail, setMyEmail] = useState<string | null | undefined>(undefined);
   const [required, setRequired] = useState(true);
   const [lastIn, setLastIn] = useState<string | null>(null);
-  const [maxPct, setMaxPct] = useState("10");
   const load = async () => {
     const { data: em } = await supabase!.rpc("staff_emails");
     setMyEmail(((em ?? []) as { id: string; email: string | null }[]).find((x) => x.id === me?.id)?.email ?? null);
     setRequired(await requiresTwoStep());
     const { data } = await supabase!.auth.getUser();
     setLastIn(data.user?.last_sign_in_at ?? null);
-    const { data: r } = await supabase!.rpc("pos_rules");
-    if (r?.max_discount_pct != null) setMaxPct(String(r.max_discount_pct));
   };
   useEffect(() => { void load(); }, []);
 
@@ -62,17 +59,7 @@ const Security = () => {
               try { await rpc("set_setting", { p_key: "security", p_value: { require_2fa: v } }); setRequired(v); toast.success(v ? "Sign-in codes are on" : "Sign-in codes are off"); } catch (e) { toast.error((e as Error).message); }
             }} />
           </label>
-          <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-5">
-            <span><span className="block text-sm font-bold">Most a cashier can take off a sale</span><span className="block text-xs text-ink/70">Price cuts and discounts together. The server refuses anything above this, even from a tampered POS. Managers have no limit.</span></span>
-            <form className="flex items-center gap-2" onSubmit={async (e) => {
-              e.preventDefault();
-              const v = Math.min(100, Math.max(0, Math.floor(Number(maxPct) || 0)));
-              try { await rpc("set_setting", { p_key: "pos_rules", p_value: { max_discount_pct: v } }); setMaxPct(String(v)); toast.success(`Cashiers can now take off up to ${v}%`); } catch (err) { toast.error((err as Error).message); }
-            }}>
-              <div className="relative"><input inputMode="numeric" value={maxPct} onChange={(e) => setMaxPct(e.target.value.replace(/\D/g, "").slice(0, 3))} className="h-11 w-20 rounded-xl border border-line px-3 pr-7 text-right text-base font-bold outline-none focus:border-ink/40" aria-label="Maximum discount percent" /><span className="absolute right-3 top-1/2 -translate-y-1/2 font-bold text-ink/70">%</span></div>
-              <button className={btn.primary}>Save</button>
-            </form>
-          </div>
+          <p className="mt-5 border-t border-line pt-5 text-xs text-ink/70">Price limits: each product has a <b>last price</b> (set in Products). Nobody, including managers, can sell below it.</p>
         </Panel>
       )}
 

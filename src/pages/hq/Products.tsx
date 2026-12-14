@@ -25,15 +25,16 @@ interface P {
   subcategory: string | null;
   condition: string | null;
   base_price: number;
+  last_price?: number;
   image: string | null;
   barcode: string | null;
   active: boolean;
   store_id: string | null;
 }
-type Form = { id?: string; store_id: string | null; name: string; price: string; add_qty: number; category: string; condition: string; brand: string; subcategory: string; barcode: string; image: string; active: boolean };
+type Form = { id?: string; store_id: string | null; name: string; price: string; cost: number; last: number; add_qty: number; category: string; condition: string; brand: string; subcategory: string; barcode: string; image: string; active: boolean };
 
 const SHARED = "__shared__";
-const blank = (store: string | null): Form => ({ store_id: store, name: "", price: "", add_qty: 1, category: "Gadgets", condition: "New", brand: "", subcategory: "", barcode: "", image: "", active: true });
+const blank = (store: string | null): Form => ({ store_id: store, name: "", price: "", cost: 0, last: 0, add_qty: 1, category: "Gadgets", condition: "New", brand: "", subcategory: "", barcode: "", image: "", active: true });
 const toNumber = (v: string) => Number(v.replace(/[^\d.]/g, "")) || 0;
 
 const Choice = ({ options, value, onChange }: { options: string[]; value: string; onChange: (v: string) => void }) => (
@@ -83,7 +84,7 @@ const Products = () => {
     if (!view) return;
     const base = supabase!.from("products").select("*").eq("active", true).order("name");
     const { data } = view === SHARED ? await base.is("store_id", null) : await base.or(`store_id.is.null,store_id.eq.${view}`);
-    setList(((data ?? []) as P[]).map((p) => ({ ...p, base_price: Number(p.base_price) })));
+    setList(((data ?? []) as P[]).map((p) => ({ ...p, base_price: Number(p.base_price), last_price: Number(p.last_price ?? 0) })));
     if (view !== SHARED) {
       const { data: inv } = await supabase!.from("inventory").select("product_id,qty").eq("store_id", view);
       setStock(new Map((inv ?? []).map((i) => [i.product_id as string, i.qty as number] as const)));
@@ -113,7 +114,10 @@ const Products = () => {
   const openEdit = (p: P) => {
     if (!canEdit(p)) return toast.message("This product is shared by all stores. Only the owner can change it.");
     setMore(Boolean(p.brand || p.barcode || p.subcategory));
-    setForm({ id: p.id, store_id: p.store_id, name: p.name, price: String(p.base_price || ""), add_qty: 0, category: p.category, condition: p.condition ?? "New", brand: p.brand ?? "", subcategory: p.subcategory ?? "", barcode: p.barcode ?? "", image: p.image ?? "", active: p.active });
+    supabase!.from("product_costs").select("cost_price").eq("product_id", p.id).maybeSingle().then(({ data }) => {
+      if (data) setForm((f) => (f && f.id === p.id ? { ...f, cost: Number(data.cost_price) } : f));
+    });
+    setForm({ id: p.id, store_id: p.store_id, name: p.name, price: String(p.base_price || ""), cost: 0, last: Number(p.last_price ?? 0), add_qty: 0, category: p.category, condition: p.condition ?? "New", brand: p.brand ?? "", subcategory: p.subcategory ?? "", barcode: p.barcode ?? "", image: p.image ?? "", active: p.active });
   };
 
   const onPhoto = async (file?: File) => {
@@ -133,10 +137,11 @@ const Products = () => {
   const save = async () => {
     if (!form) return;
     if (!form.name.trim()) return toast.error("Enter the product name.");
+    if (form.last > toNumber(form.price)) return toast.error("Last price can't be higher than the selling price.");
     setSaving(true);
     try {
       await rpc("save_store_product", {
-        p: { id: form.id ?? "", store_id: form.store_id ?? "", name: form.name, price: toNumber(form.price), add_qty: form.add_qty, category: form.category, condition: form.condition, brand: form.brand, subcategory: form.category === "Gadgets" ? form.subcategory : "", barcode: form.barcode, image: form.image, active: form.active },
+        p: { id: form.id ?? "", store_id: form.store_id ?? "", name: form.name, price: toNumber(form.price), cost_price: form.cost, last_price: form.last, add_qty: form.add_qty, category: form.category, condition: form.condition, brand: form.brand, subcategory: form.category === "Gadgets" ? form.subcategory : "", barcode: form.barcode, image: form.image, active: form.active },
       });
       toast.success(form.id ? "Product updated" : `${form.name} added${form.add_qty ? ` with ${form.add_qty} in stock` : ""}`);
       setForm(null);
@@ -289,7 +294,13 @@ const Products = () => {
                 <input autoFocus={!form.id} className={cn(field, "mt-1.5")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Oraimo FreePods 4" />
               </label>
 
-              <MoneyInput label="Selling price" size="lg" value={toNumber(form.price)} onChange={(n) => setForm({ ...form, price: String(n || "") })} />
+              <MoneyInput label="Selling price (what cashiers see)" size="lg" value={toNumber(form.price)} onChange={(n) => setForm({ ...form, price: String(n || "") })} />
+              <div className="grid grid-cols-2 gap-3">
+                <MoneyInput label="Cost price (private)" value={form.cost} onChange={(n) => setForm({ ...form, cost: n })} />
+                <MoneyInput label="Last price (lowest allowed)" value={form.last} onChange={(n) => setForm({ ...form, last: n })} />
+              </div>
+              {form.last > toNumber(form.price) && <p className="text-sm font-semibold text-red-700">Last price can't be higher than the selling price.</p>}
+              {form.last > 0 && form.cost > form.last && <p className="text-sm font-semibold text-amber-700">Heads up: last price is below cost, so a sale at the last price loses money.</p>}
 
               {form.store_id && (
                 <div>

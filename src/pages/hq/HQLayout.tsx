@@ -25,6 +25,7 @@ const HQLayout = () => {
         { to: "/admin/reports", label: "Reports", icon: TrendingUp },
         { to: "/admin/inventory", label: "Inventory", icon: Package },
         { to: "/admin/products", label: "Products", icon: Tag },
+        { to: "/admin/customers", label: "Customers", icon: CreditCard },
       ],
     },
     {

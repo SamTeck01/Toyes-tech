@@ -3,7 +3,7 @@ import { SkeletonRows } from "@/components/hq/kit";
 import { confirmAction } from "@/components/Confirm";
 import { Switch } from "@/components/ui/switch";
 import Picker from "@/components/hq/Picker";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -95,7 +95,7 @@ const Staff = () => {
               <li key={s.id} className="flex items-center gap-3 px-4 py-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 font-bold text-primary">{s.full_name[0]}</span>
                 <div className="min-w-0 flex-1">
-                  <p className={`font-semibold ${s.active ? "" : "text-ink/70 line-through"}`}>{s.full_name}</p>
+                  <Link to={`/admin/staff/${s.id}`} className={`font-semibold hover:underline ${s.active ? "" : "text-ink/70 line-through"}`}>{s.full_name}</Link>
                   <p className="text-xs text-ink/70"><span className="capitalize">{s.role.replace("_", " ")}</span> · {storeName(s.store_id)} · @{s.username}{(s as S & { email?: string | null }).email ? ` · ${(s as S & { email?: string | null }).email}` : ""}</p>
                 </div>
                 {s.role === "cashier" && s.active && (

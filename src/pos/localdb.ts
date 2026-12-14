@@ -16,6 +16,8 @@ export interface LocalProduct {
   subcategory: string | null;
   condition: string | null;
   base_price: number;
+  /** Lowest price allowed (0 = no floor). */
+  last_price?: number;
   image: string | null;
   barcode: string | null;
 }

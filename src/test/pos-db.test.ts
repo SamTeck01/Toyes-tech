@@ -232,14 +232,45 @@ describe("cashier anti-fraud rules", () => {
     await expect(as(CASH_A, "select public.submit_sale($1)", [sale({ cashier_id: MGR_A })])).rejects.toThrow(/own name/);
   });
 
-  it("a cashier can't sell a listed product below its price", async () => {
-    await expect(as(CASH_A, "select public.submit_sale($1)", [sale({ lines: [{ product_id: "g3", name: "JBL Flip 6", unit_price: 1000, quantity: 1 }], payments: [{ method: "cash", amount: 1000 }] })])).rejects.toThrow(/below the store price/);
+  it("nobody can sell below the last price, and each line keeps its cost", async () => {
+    await as(CEO, "select public.save_store_product($1)", [{ id: "g3", store_id: "", name: "JBL Flip 6", price: 135000, last_price: 120000, cost_price: 100000 }]);
+    const low = { lines: [{ product_id: "g3", name: "JBL Flip 6", unit_price: 110000, quantity: 1 }], payments: [{ method: "cash", amount: 110000 }] };
+    await expect(as(CASH_A, "select public.submit_sale($1)", [sale(low)])).rejects.toThrow(/below its last price/);
+    await expect(as(MGR_A, "select public.submit_sale($1)", [sale({ ...low, cashier_id: MGR_A })])).rejects.toThrow(/below its last price/);
+    await expect(as(CASH_A, "select public.submit_sale($1)", [sale({ discount: 20000 })])).rejects.toThrow(/below the last price/);
+    const ok = sale({ lines: [{ product_id: "g3", name: "JBL Flip 6", unit_price: 125000, quantity: 2 }], payments: [{ method: "transfer", amount: 250000 }] });
+    await as(CASH_A, "select public.submit_sale($1)", [ok]);
+    const [l] = await as<{ unit_cost: string }>(CEO, "select unit_cost from public.sale_lines where sale_id = $1", [ok.id]);
+    expect(Number(l.unit_cost)).toBe(100000);
+    await expect(as(CEO, "select public.save_store_product($1)", [{ id: "g3", store_id: "", name: "JBL Flip 6", price: 135000, last_price: 140000 }])).rejects.toThrow(/higher than the selling price/);
   });
 
-  it("discounts are capped for cashiers (10% by default) but not for managers", async () => {
-    await expect(as(CASH_A, "select public.submit_sale($1)", [sale({ discount: 20000 })])).rejects.toThrow(/limit for cashiers/);
-    await as(CASH_A, "select public.submit_sale($1)", [sale({ discount: 13500 })]);
-    await as(MGR_A, "select public.submit_sale($1)", [sale({ cashier_id: MGR_A, discount: 50000 })]);
+  it("cashiers can't read sales, sale lines, shifts or cost prices; managers can", async () => {
+    for (const t of ["sales", "sale_lines", "shifts", "product_costs"]) {
+      const [{ n }] = await as<{ n: number }>(CASH_A, `select count(*)::int as n from public.${t}`);
+      expect(n, t).toBe(0);
+    }
+    const [{ n }] = await as<{ n: number }>(MGR_A, "select count(*)::int as n from public.sales");
+    expect(n).toBeGreaterThan(0);
+  });
+
+  it("bulk orders: owner adds customers, cashier takes the order and part payments", async () => {
+    await expect(as(CASH_A, "select public.upsert_customer($1)", [{ name: "Big Buyer" }])).rejects.toThrow(/Only the owner/);
+    const [{ id: cust }] = await as<{ id: string }>(CEO, "select (public.upsert_customer($1)).id", [{ name: "Big Buyer", phone: "080" }]);
+    const [{ qty: before }] = await as<{ qty: number }>(CEO, "select qty from public.inventory where store_id = $1 and product_id = 'g3'", [storeA]);
+    const order = (price: number, paid: number) => ({ customer_id: cust, store_id: storeA, paid, method: "transfer", lines: [{ product_id: "g3", name: "JBL Flip 6", unit_price: price, quantity: 3 }] });
+    await expect(as(CASH_A, "select public.create_bulk_order($1)", [order(100000, 0)])).rejects.toThrow(/below its last price/);
+    const [{ id }] = await as<{ id: string }>(CASH_A, "select (public.create_bulk_order($1)).id", [order(125000, 200000)]);
+    const [o] = await as<{ total: string; paid: string }>(CASH_A, "select total, paid from public.bulk_orders where id = $1", [id]);
+    expect([Number(o.total), Number(o.paid)]).toEqual([375000, 200000]);
+    expect(await as(CASH_A, "select * from public.bulk_order_lines")).toEqual([]);
+    await expect(as(CASH_A, "select public.add_bulk_payment($1, 200000, 'cash')", [id])).rejects.toThrow(/not more than what is owed/);
+    await as(CASH_A, "select public.add_bulk_payment($1, 175000, 'cash')", [id]);
+    expect(await as(CASH_A, "select * from public.bulk_orders where id = $1", [id])).toEqual([]); // paid off: off the cashier's list
+    await expect(as(CASH_A, "select public.cancel_bulk_order($1)", [id])).rejects.toThrow(/Order not found|manager/);
+    await as(MGR_A, "select public.cancel_bulk_order($1)", [id]);
+    const [{ qty: after }] = await as<{ qty: number }>(CEO, "select qty from public.inventory where store_id = $1 and product_id = 'g3'", [storeA]);
+    expect(after).toBe(before);
   });
 
   it("no new sales once the shift is closed, but sales made before closing still sync", async () => {

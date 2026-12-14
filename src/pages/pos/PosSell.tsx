@@ -17,6 +17,7 @@ import { printReceipt } from "@/lib/printReceipt";
 import ClockCheck from "@/components/ClockCheck";
 import { formatPrice } from "@/lib/format";
 import PosReceipt from "./PosReceipt";
+import PosCustomers from "./PosCustomers";
 import MoneyInput, { parse as parseMoney, selectAllOnFocus, MAX_PRICE } from "@/components/MoneyInput";
 import { LogoMark } from "@/components/Logo";
 import { confirmAction } from "@/components/Confirm";
@@ -89,19 +90,11 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
     if (!navigator.onLine || !supabase) return;
     supabase.from("stores").select("address,phone").eq("id", device.store_id).maybeSingle().then(({ data }) => { if (data) void setMeta(`store_info:${device.store_id}`, data); });
   }, [device.store_id]);
-  // Owner's limit on how much a cashier can take off a sale (price cuts + discount), cached for offline use.
-  const rules = useLiveQuery(() => getMeta<{ max_discount_pct: number }>("pos_rules", { max_discount_pct: 10 }), [], { max_discount_pct: 10 });
-  useEffect(() => {
-    if (!navigator.onLine || !supabase) return;
-    supabase.rpc("pos_rules").then(({ data }) => { if (data) void setMeta("pos_rules", data); });
-  }, []);
   const held = useLiveQuery(() => getMeta<Held[]>("held", []), [], []);
 
   const [query, setQuery] = useState("");
   const [dept, setDept] = useState("All");
   const [lines, setLines] = useState<SaleLine[]>([]);
-  const [discountInput, setDiscountInput] = useState("");
-  const [discountMode, setDiscountMode] = useState<"amount" | "percent">("amount");
   const [customer, setCustomer] = useState({ name: "", phone: "" });
   const [payOpen, setPayOpen] = useState(false);
   // Updates wait until the till is not in the middle of a sale.
@@ -123,6 +116,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
   const [cartSheet, setCartSheet] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [customersOpen, setCustomersOpen] = useState(false);
   const [heldOpen, setHeldOpen] = useState(false);
   const [reprint, setReprint] = useState<LocalSale | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -159,7 +153,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F2") { e.preventDefault(); searchRef.current?.focus(); }
       if (e.key === "F4") { e.preventDefault(); setQuickOpen(true); }
-      if (e.key === "F9" && lines.length) { e.preventDefault(); setPayOpen(true); }
+      if (e.key === "F9" && lines.length) { e.preventDefault(); setMethod("cash"); setPayOpen(true); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -196,29 +190,23 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
     }
   };
 
-  // A price lowered at the POS is recorded as a discount: the receipt and HQ show the normal price and the money given off.
-  const listOf = (l: SaleLine) => (l.product_id && priceOf(l.product_id) > l.unit_price ? priceOf(l.product_id) : l.unit_price);
-  const recordLines = lines.map((l) => ({ ...l, unit_price: listOf(l) }));
-  const subtotal = recordLines.reduce((s, l) => s + l.unit_price * l.quantity, 0);
-  const priceCut = lines.reduce((s, l) => s + (listOf(l) - l.unit_price) * l.quantity, 0);
-  const raw = toNumber(discountInput);
-  const afterCut = subtotal - priceCut;
-  const manualDiscount = Math.min(afterCut, discountMode === "percent" ? Math.round((afterCut * Math.min(raw, 100)) / 100) : raw);
-  const discount = priceCut + manualDiscount;
-  const total = subtotal - discount;
+  // Prices can be lowered at the till, but never below the product's last price (the server enforces it too).
+  const floorOf = (id: string | null) => (id ? products.find((p) => p.id === id)?.last_price ?? 0 : 0);
+  const belowFloor = lines.filter((l) => l.product_id && floorOf(l.product_id) > 0 && l.unit_price < floorOf(l.product_id));
+  const recordLines = lines;
+  const subtotal = lines.reduce((s, l) => s + l.unit_price * l.quantity, 0);
+  const discount = 0;
+  const total = subtotal;
   const itemCount = lines.reduce((s, l) => s + l.quantity, 0);
   const payments = method === "split"
     ? split.map((x) => ({ method: x.method, amount: toNumber(x.amount) })).filter((x) => x.amount > 0)
     : [{ method, amount: total }];
   const t = computeTotals(recordLines, discount, payments);
   const isCashier = cashier.role === "cashier";
-  const discountCap = Math.round((subtotal * (rules.max_discount_pct ?? 10)) / 100);
-  const overCap = isCashier && discount > discountCap;
-  const canComplete = !overCap && lines.length > 0 && lines.every((l) => l.unit_price > 0) && t.paid >= t.total && !paying;
+  const canComplete = belowFloor.length === 0 && lines.length > 0 && lines.every((l) => l.unit_price > 0) && t.paid >= t.total && !paying;
 
   const reset = () => {
     setLines([]);
-    setDiscountInput("");
     setCustomer({ name: "", phone: "" });
     setTendered("");
     setSplit([{ method: "cash", amount: "" }, { method: "transfer", amount: "" }]);
@@ -290,8 +278,8 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
                     <button aria-label="Increase" onClick={() => setQty(i, l.quantity + 1)} className="flex h-10 w-11 items-center justify-center"><Plus className="h-5 w-5" /></button>
                   </div>
                   <span className="text-xs text-ink/70">×</span>
-                  <input aria-label={`Unit price for ${l.name}`} inputMode="numeric" value={l.unit_price.toLocaleString("en-NG")} onChange={(e) => { const v = parseMoney(e.target.value); if (v <= MAX_PRICE) setPrice(i, v); }} {...selectAllOnFocus} onBlur={() => { if (!(l.unit_price > 0) && l.product_id && priceOf(l.product_id) > 0) setPrice(i, priceOf(l.product_id)); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} enterKeyHint="done" className={`${!(l.unit_price > 0) ? "!bg-red-50 !ring-2 !ring-red-400 " : ""}w-24 rounded-lg px-2 py-2 text-right text-sm font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-primary ${l.product_id && l.unit_price !== listOf(l) ? "bg-amber-50 ring-1 ring-amber-300" : l.product_id && l.unit_price < listOf(l) ? "" : "bg-stone-50"} ${l.product_id && l.unit_price < listOf(l) ? "bg-emerald-50 ring-1 ring-emerald-300" : ""}`} />
-                  {l.product_id && l.unit_price < listOf(l) && <b className="truncate text-xs text-emerald-700">−{formatPrice((listOf(l) - l.unit_price) * l.quantity)}</b>}
+                  <input aria-label={`Unit price for ${l.name}`} inputMode="numeric" value={l.unit_price.toLocaleString("en-NG")} onChange={(e) => { const v = parseMoney(e.target.value); if (v <= MAX_PRICE) setPrice(i, v); }} {...selectAllOnFocus} onBlur={() => { if (!(l.unit_price > 0) && l.product_id && priceOf(l.product_id) > 0) setPrice(i, priceOf(l.product_id)); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} enterKeyHint="done" className={`${!(l.unit_price > 0) ? "!bg-red-50 !ring-2 !ring-red-400 " : ""}w-24 rounded-lg px-2 py-2 text-right text-sm font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-primary ${l.product_id && l.unit_price < floorOf(l.product_id) ? "bg-red-50 ring-2 ring-red-400" : l.product_id && l.unit_price !== priceOf(l.product_id) ? "bg-amber-50 ring-1 ring-amber-300" : "bg-stone-50"}`} />
+                  {l.product_id && floorOf(l.product_id) > 0 && l.unit_price < floorOf(l.product_id) && <b className="truncate text-xs text-red-700">Too low</b>}
                   <button aria-label={`Remove ${l.name}`} onClick={() => setQty(i, 0)} className="ml-auto rounded-lg p-2 text-ink/70 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
                 </div>
               </li>
@@ -300,14 +288,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
         )}
       </div>
       <div className="space-y-2.5 border-t border-line p-3">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-ink/70">Discount</span>
-          <div className="flex rounded-lg bg-stone-100 p-0.5 text-xs font-bold">
-            {(["amount", "percent"] as const).map((m) => (
-              <button key={m} onClick={() => setDiscountMode(m)} className={`rounded-md px-2.5 py-1.5 ${discountMode === m ? "bg-ink text-white" : "text-ink/70"}`}>{m === "amount" ? "₦" : "%"}</button>
-            ))}
-          </div>
-          <input aria-label="Discount" inputMode="numeric" placeholder="0" {...selectAllOnFocus} value={discountMode === "amount" && toNumber(discountInput) ? toNumber(discountInput).toLocaleString("en-NG") : discountInput} onChange={(e) => setDiscountInput(e.target.value.replace(/[^\d.]/g, ""))} className="min-w-0 flex-1 rounded-lg border border-line bg-white px-3 py-2 text-right text-sm font-semibold tabular-nums outline-none focus:border-ink/40" />
+        <div className="flex items-center justify-end gap-2">
           <button onClick={() => setExtrasOpen((v) => !v)} className={`shrink-0 rounded-lg border px-2.5 py-2 text-xs font-bold ${extrasOpen || customer.name ? "border-ink bg-ink text-white" : "border-line text-ink/70"}`}>+ Customer</button>
         </div>
         {extrasOpen && (
@@ -316,16 +297,19 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
             <input placeholder="Phone" inputMode="tel" value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink/40" />
           </div>
         )}
-        {overCap && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">Discount is more than the {rules.max_discount_pct}% you can give (max {formatPrice(discountCap)}). Ask a manager.</p>}
+        {belowFloor.length > 0 && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{belowFloor.map((l) => l.name).join(", ")}: price is below the lowest allowed ({belowFloor.map((l) => formatPrice(floorOf(l.product_id))).join(", ")}).</p>}
         <div className="flex items-baseline justify-between">
-          <span className="text-sm font-semibold text-ink/70">Total{discount > 0 ? ` (−${formatPrice(discount)})` : ""}</span>
+          <span className="text-sm font-semibold text-ink/70">Total</span>
           <span className="font-display text-[30px] font-extrabold leading-none tracking-tight tabular-nums">{formatPrice(total)}</span>
         </div>
-        <div className="grid grid-cols-[auto_1fr] gap-2">
-          <button onClick={holdSale} disabled={!lines.length} title="Put this sale on hold and serve the next customer" className="rounded-2xl border border-line bg-white px-4 text-sm font-bold text-ink/80 transition hover:bg-stone-50 disabled:opacity-40">Hold</button>
-          <button onClick={() => { if (method === "split") setMethod("cash"); setPayOpen(true); }} disabled={!lines.length} className="flex items-center justify-center gap-2 rounded-2xl bg-primary py-4 text-xl font-extrabold text-white shadow-lg shadow-primary/25 transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none">
-            Charge {lines.length ? formatPrice(total) : ""} <span className="hidden lg:inline"><Kbd dark>F9</Kbd></span>
-          </button>
+        <div className="grid grid-cols-[auto_1fr_1fr_1fr] gap-2">
+          <button onClick={holdSale} disabled={!lines.length} title="Put this sale on hold and serve the next customer" className="rounded-2xl border border-line bg-white px-3 text-sm font-bold text-ink/80 transition hover:bg-stone-50 disabled:opacity-40">Hold</button>
+          {(["cash", "card", "transfer"] as const).map((m) => (
+            <button key={m} onClick={() => { setMethod(m); setPayOpen(true); }} disabled={!lines.length} className={`flex flex-col items-center justify-center rounded-2xl py-3 text-base font-extrabold text-white transition hover:brightness-110 disabled:opacity-40 ${m === "cash" ? "bg-primary shadow-lg shadow-primary/25" : m === "card" ? "bg-ink" : "bg-emerald-700"}`}>
+              {m === "cash" ? "Cash" : m === "card" ? "Card" : "Transfer"}
+              {m === "cash" && <span className="hidden text-[10px] font-semibold opacity-80 lg:inline">F9</span>}
+            </button>
+          ))}
         </div>
       </div>
     </div>
@@ -547,7 +531,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
             <DialogDescription>Check the receipt, then confirm payment.</DialogDescription>
           </DialogHeader>
           <div className="flex items-center justify-between rounded-xl bg-stone-50 px-4 py-2.5">
-            <span className="text-sm font-semibold text-ink/70">Total to collect</span>
+            <span className="text-sm font-semibold text-ink/70">Collect by <b className="text-ink">{method === "cash" ? "Cash" : method === "card" ? "Card" : method === "transfer" ? "Transfer" : "Split"}</b></span>
             <span className="font-display text-[28px] font-extrabold tabular-nums">{formatPrice(total)}</span>
           </div>
           {/* The receipt the customer gets. Only this box scrolls on long sales; the buttons stay on screen. */}
@@ -618,13 +602,16 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
         </DialogContent>
       </Dialog>
 
+      <PosCustomers open={customersOpen} onOpenChange={setCustomersOpen} storeId={device.store_id} products={products} priceOf={priceOf} />
+
       {/* Menu */}
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="right" className="w-full max-w-xs">
           <SheetHeader><SheetTitle>{cashier.full_name}</SheetTitle><SheetDescription>{device.store_name} · POS {device.device_code} · signed in as {me.username}</SheetDescription></SheetHeader>
           <div className="mt-6 space-y-2">
             {[
-              { label: "Sales by day", on: () => { setHistDay(ymd(new Date())); setHistoryOpen(true); } },
+              ...(!isCashier ? [{ label: "Sales by day", on: () => { setHistDay(ymd(new Date())); setHistoryOpen(true); } }] : []),
+              { label: "Customers (bulk orders)", on: () => setCustomersOpen(true) },
               { label: "Sync now", on: () => { void syncNow(); void checkForUpdate(); } },
               { label: "How to sell (print the sheet)", on: () => { window.open("/how-to-sell.html", "_blank"); } },
               { label: "Sign out (switch person)", on: async () => { if (await confirmAction({ title: "Sign out of this POS?", body: "The next person signs in with their own username and password.", confirm: "Sign out" })) signOutTill().catch((e) => toast.error((e as Error).message)); } },
@@ -633,12 +620,12 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
               <button key={x.label} onClick={() => { setMenuOpen(false); x.on(); }} className="w-full rounded-xl border border-line px-4 py-3 text-left font-semibold hover:border-black/40">{x.label}</button>
             ))}
           </div>
-          <p className="mt-6 text-xs text-ink/70">Shortcuts: F2 search · F4 quick sale · F9 charge</p>
+          <p className="mt-6 text-xs text-ink/70">Shortcuts: F2 search · F4 quick sale · F9 cash</p>
         </SheetContent>
       </Sheet>
 
       {/* Today's sales on this till */}
-      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+      <Sheet open={historyOpen && !isCashier} onOpenChange={setHistoryOpen}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
           <SheetHeader>
             <SheetTitle>{isToday ? "Today on this POS" : new Date(histDay + "T12:00:00").toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" })}</SheetTitle>

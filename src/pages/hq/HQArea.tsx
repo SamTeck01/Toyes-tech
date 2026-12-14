@@ -7,6 +7,8 @@ import HQLayout from "./HQLayout";
 import Overview from "./Overview";
 import HQSales from "./HQSales";
 import Reports from "./Reports";
+import Customers from "./Customers";
+import StaffProfile from "./StaffProfile";
 import Inventory from "./Inventory";
 import Products from "./Products";
 import Staff from "./Staff";
@@ -40,6 +42,8 @@ const HQArea = () => (
         <Route path="reports" element={<Reports />} />
         <Route path="inventory" element={<Inventory />} />
         <Route path="staff" element={<Staff />} />
+        <Route path="staff/:id" element={<StaffProfile />} />
+        <Route path="customers" element={<Customers />} />
         <Route path="products" element={<Products />} />
         <Route path="security" element={<Security />} />
         <Route path="stores" element={<OwnerOnly><Stores /></OwnerOnly>} />

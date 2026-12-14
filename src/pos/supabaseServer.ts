@@ -35,12 +35,12 @@ export const supabaseServer: PosServer = {
     const sb = needClient();
     const [products, inventory, staff] = await Promise.all([
       // This store's own products plus shared ones (the owner can see every store's, so filter explicitly).
-      sb.from("products").select("id,name,brand,category,subcategory,condition,base_price,image,barcode").eq("active", true).or(`store_id.is.null,store_id.eq.${storeId}`),
+      sb.from("products").select("id,name,brand,category,subcategory,condition,base_price,last_price,image,barcode").eq("active", true).or(`store_id.is.null,store_id.eq.${storeId}`),
       sb.from("inventory").select("product_id,qty,price,low_stock_at").eq("store_id", storeId),
       sb.from("staff").select("id,full_name,username,role,store_id,pin_hash").eq("active", true).or(`store_id.eq.${storeId},role.eq.super_admin`),
     ]);
     // If the per-store products update isn't on the server yet, fall back to loading products without the store filter.
-    if (products.error && /store_id/i.test(products.error.message)) {
+    if (products.error && /store_id|last_price/i.test(products.error.message)) {
       const legacy = await sb.from("products").select("id,name,brand,category,subcategory,condition,base_price,image,barcode").eq("active", true);
       Object.assign(products, legacy);
     }
@@ -49,7 +49,7 @@ export const supabaseServer: PosServer = {
     const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
     const times = await sb.from("sales").select("id,created_at,status").eq("store_id", storeId).gte("synced_at", since).limit(1000);
     return {
-      products: (products.data ?? []).map((p) => ({ ...p, base_price: Number(p.base_price) })) as LocalProduct[],
+      products: (products.data ?? []).map((p) => ({ ...p, base_price: Number(p.base_price), last_price: Number((p as { last_price?: number }).last_price ?? 0) })) as LocalProduct[],
       inventory: (inventory.data ?? []).map((i) => ({ ...i, price: i.price == null ? null : Number(i.price) })) as LocalInventory[],
       staff: (staff.data ?? []) as LocalStaff[],
       saleTimes: times.error ? [] : (times.data ?? []) as { id: string; created_at: string; status: string }[],
