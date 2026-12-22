@@ -23,7 +23,7 @@ const PosReceipt = ({ sale, store }: { sale: LocalSale; store?: ReceiptStore }) 
   const items = sale.lines.reduce((t, l) => t + l.quantity, 0);
   const d = new Date(sale.created_at);
   return (
-    <div className="receipt mx-auto w-[280px] bg-white px-3 py-3 text-[11px] font-medium leading-snug text-black" style={{ fontFamily: "'Plus Jakarta Sans', Arial, Helvetica, sans-serif" }}>
+    <div className="receipt mx-auto w-[280px] bg-white px-3 py-3 text-[11px] font-medium leading-snug text-black" style={{ fontFamily: "'Public Sans HQ', Arial, Helvetica, sans-serif" }}>
       {/* Brand */}
       <div className="flex flex-col items-center text-center">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-black text-[18px] font-extrabold text-white">T.</div>

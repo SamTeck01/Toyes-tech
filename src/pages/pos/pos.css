@@ -1,0 +1,157 @@
+/* The POS look: same ink, stone and red as HQ, sized for a busy counter. Every class starts with p-.
+   Nothing here takes longer than .15s, so the screen never makes a cashier wait. */
+body.pos { --p-ink: #111114; --p-mut: #66635E; --p-line: #ECEAE6; --p-soft: #F5F4F1; --p-edge: #CFCBC4; --p-red: #E11414; --p-deep: #C40F0F; --p-low: #8F3F00; --p-ok: #0B6B45;
+  background: var(--p-soft); color: var(--p-ink); font: 400 16px/24px "Public Sans HQ", "Segoe UI", system-ui, sans-serif; }
+body.pos h1, body.pos h2, body.pos h3 { font-family: inherit; }
+body.pos button { cursor: pointer; }
+body.pos button:disabled { cursor: default; }
+body.pos button { touch-action: manipulation; }
+.p-k { color: var(--p-mut); }
+.p-sm { font-size: 14px; line-height: 20px; }
+.p-n { white-space: nowrap; }
+
+/* Buttons and boxes */
+.p-btn { min-height: 48px; padding: 0 18px; border-radius: 12px; background: var(--p-soft); color: var(--p-ink); font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; transition: background-color .12s; }
+.p-btn:hover { background: #ECEAE5; }
+.p-btn.w { background: #fff; } .p-btn.w:hover { background: #FBFAF8; }
+.p-btn.go { background: var(--p-ink); color: #fff; } .p-btn.go:hover { background: #2B2B30; }
+.p-btn.r { background: var(--p-red); color: #fff; } .p-btn.r:hover { background: var(--p-deep); }
+.p-btn.bad { color: var(--p-deep); }
+.p-btn.big { min-height: 60px; font-size: 18px; border-radius: 14px; }
+.p-btn.full { width: 100%; }
+.p-btn:disabled { background: #E6E3DE; color: #55524D; }
+.p-btn svg { width: 20px; height: 20px; flex: none; }
+.p-ib { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; color: var(--p-mut); transition: background-color .12s; }
+.p-ib:hover { background: var(--p-soft); color: var(--p-ink); }
+.p-ib svg { width: 20px; height: 20px; }
+.p-f { display: block; font-size: 14px; line-height: 20px; color: var(--p-mut); }
+.p-in, body.pos [role=dialog] input, .p-side input { display: block; width: 100%; min-width: 0; height: 50px; border: 1px solid var(--p-edge); border-radius: 12px; padding: 0 14px; background: #fff; color: var(--p-ink); font-size: 16px; font-weight: 400; outline: 0; }
+.p-in:focus, body.pos [role=dialog] input:focus, .p-side input:focus { border-color: var(--p-ink); box-shadow: inset 0 0 0 1px var(--p-ink); }
+.p-in::placeholder, body.pos [role=dialog] input::placeholder, .p-side input::placeholder { color: var(--p-mut); opacity: 1; }
+.p-f > .p-in, .p-f > input { margin-top: 6px; }
+.p-er { color: var(--p-deep); font-weight: 500; font-size: 14px; line-height: 20px; }
+.p-tag { display: inline-block; border-radius: 6px; padding: 0 7px; background: #FFF0CC; color: #6B3000; font-size: 13px; line-height: 20px; font-weight: 500; }
+
+/* Top bar */
+.p-top { display: flex; align-items: center; gap: 12px; padding: 10px 20px; }
+.p-top > .st { line-height: 20px; min-width: 0; }
+.p-top > .st b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-top > .rt { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.p-sync { display: flex; align-items: center; gap: 9px; min-height: 44px; min-width: 0; padding: 0 14px; border-radius: 12px; background: #fff; font-size: 15px; font-weight: 500; }
+.p-sync i { width: 9px; height: 9px; border-radius: 50%; background: var(--p-ok); flex: none; }
+.p-sync.off i { background: transparent; box-shadow: inset 0 0 0 2px var(--p-mut); }
+.p-sync.wait { background: #FFF0CC; color: #6B3000; } .p-sync.wait i { background: var(--p-low); }
+.p-sync.bad { background: #FBE3E1; color: #9E0C0C; } .p-sync.bad i { background: var(--p-deep); }
+.p-sync span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Products */
+.p-find { position: relative; flex: 1; min-width: 0; }
+.p-find > svg { position: absolute; left: 17px; top: 17px; width: 22px; height: 22px; color: var(--p-mut); pointer-events: none; }
+.p-find .p-in { height: 56px; border-color: transparent; border-radius: 14px; padding: 0 52px 0 50px; font-size: 17px; }
+.p-find .p-ib { position: absolute; right: 6px; top: 6px; }
+.p-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; }
+.p-chips::-webkit-scrollbar { display: none; }
+.p-chip { flex: none; min-height: 44px; padding: 0 16px; border-radius: 12px; background: #fff; white-space: nowrap; }
+.p-chip[aria-pressed=true] { background: var(--p-ink); color: #fff; font-weight: 500; }
+.p-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.p-card { position: relative; }
+.p-card > button:first-child { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 116px; border-radius: 16px; overflow: hidden; background: #fff; text-align: left; transition: background-color .12s; }
+.p-card > button:first-child:hover { background: #FBFAF8; }
+.p-card > button:first-child:active { background: #ECEAE5; }
+.p-card.on > button:first-child { box-shadow: inset 0 0 0 2px var(--p-ink); }
+.p-card img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--p-line); display: block; }
+.p-card.on img { padding: 2px 2px 0; border-radius: 16px 16px 0 0; background: transparent; }
+.p-card .tx { flex: 1; display: flex; flex-direction: column; width: 100%; padding: 13px 14px; }
+.p-card .nm { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 22px; }
+.p-card.on:not(.im) .nm { padding-right: 84px; }
+.p-card .pr { margin-top: auto; padding-top: 10px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; }
+.p-card .pr b { font-size: 18px; font-weight: 500; }
+.p-low { color: var(--p-low); font-weight: 500; }
+.p-got { position: absolute; right: 8px; top: 8px; display: flex; align-items: center; border-radius: 12px; background: var(--p-ink); color: #fff; }
+.p-got button { width: 44px; height: 44px; display: grid; place-items: center; }
+.p-got svg { width: 18px; height: 18px; }
+.p-got span { min-width: 32px; padding-right: 12px; text-align: center; font-weight: 500; }
+.p-out summary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--p-mut); cursor: pointer; list-style: none; }
+.p-out summary::-webkit-details-marker { display: none; }
+.p-out summary svg { width: 18px; height: 18px; } .p-out[open] summary svg { transform: rotate(180deg); }
+.p-rows > li + li, .p-rows > button + button { border-top: 1px solid var(--p-line); }
+.p-out .p-rows { background: #fff; border-radius: 16px; padding: 4px 16px; }
+.p-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 56px; padding: 8px 0; text-align: left; }
+.p-row > :first-child { min-width: 0; }
+
+/* The sale */
+.p-side { display: flex; flex-direction: column; height: 100%; background: #fff; }
+.p-side .hd { display: flex; align-items: center; gap: 4px; padding: 14px 12px 10px 20px; }
+.p-side .hd h2 { font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: -.01em; margin-right: auto; }
+.p-lk { min-height: 44px; padding: 0 10px; border-radius: 10px; color: var(--p-mut); white-space: nowrap; font-size: 15px; }
+.p-lk:hover { color: var(--p-ink); background: var(--p-soft); }
+.p-lk.bad { color: var(--p-deep); }
+.p-side .ls { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px; }
+.p-side .ls li { padding: 12px 0; }
+.p-side .ls li + li { border-top: 1px solid var(--p-line); }
+.p-l1 { display: flex; gap: 14px; justify-content: space-between; }
+.p-l1 > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.p-l1 > .p-n { font-weight: 500; }
+.p-l2 { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.p-q { display: inline-flex; align-items: center; border-radius: 12px; background: var(--p-soft); flex: none; }
+.p-q button { width: 44px; height: 44px; display: grid; place-items: center; } .p-q svg { width: 18px; height: 18px; }
+.p-q span { min-width: 28px; text-align: center; font-weight: 500; }
+body.pos .p-q input { width: 48px; height: 44px; padding: 0; border: 0; background: transparent; text-align: center; font-weight: 500; }
+body.pos .p-up { flex: 1; width: auto; max-width: 150px; height: 44px; text-align: right; padding: 0 12px; }
+body.pos .p-up.ch { border-color: var(--p-low); background: #FFFAEE; }
+body.pos .p-up.bad { border: 2px solid var(--p-deep); }
+.p-side .ft { padding: 14px 20px 20px; border-top: 1px solid var(--p-line); display: grid; gap: 12px; }
+.p-tot { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.p-tot b { font-size: 34px; line-height: 40px; font-weight: 500; letter-spacing: -.02em; }
+.p-tot b.lg { font-size: 26px; }
+.p-pay { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.p-pay .p-btn { padding: 0 6px; min-height: 64px; }
+.p-none { height: 100%; min-height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 20px; }
+.p-none b, .p-b { font-weight: 500; }
+.p-key { font-size: 13px; opacity: .8; font-weight: 400; }
+.p-bar { position: fixed; inset: auto 0 0; z-index: 30; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--p-line); }
+.p-bar .p-btn { justify-content: space-between; padding: 0 20px; }
+
+/* Older shop laptops do not know dvh, so each one is given in vh first. */
+/* Pop-ups and side panels */
+body.pos [role=dialog], body.pos [role=alertdialog] { border: 0; animation-duration: .15s; transition-duration: .15s; box-shadow: 0 20px 60px -20px rgb(17 17 20 / .35); background: #fff; }
+body.pos [role=dialog].p-pop, body.pos [role=alertdialog] { border-radius: 20px; padding: 24px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+body.pos [role=dialog].p-sheet { width: 440px; max-width: 100%; padding: 24px; overflow-y: auto; border-radius: 20px 0 0 20px; }
+body.pos [role=dialog].p-low-sheet { height: 92vh; height: 92dvh; border-radius: 20px 20px 0 0; overflow: hidden; }
+body.pos [data-state][aria-hidden=true].fixed { background: rgb(17 17 20 / .45); animation-duration: .15s; }
+body.pos [role=dialog] h2, body.pos [role=alertdialog] h2 { font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: -.01em; text-align: left; padding-right: 40px; }
+body.pos [role=dialog] h2 + p, body.pos [role=alertdialog] h2 + p { font-size: 15px; line-height: 22px; color: var(--p-mut); text-align: left; }
+body.pos [role=dialog] > button:last-child.absolute { right: 12px; top: 12px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; opacity: 1; background: transparent; }
+body.pos [role=dialog] > button:last-child.absolute:hover { background: var(--p-soft); }
+body.pos [role=dialog] > button:last-child.absolute svg { width: 20px; height: 20px; }
+body.pos [role=alertdialog] button { height: 48px; border-radius: 12px; font-size: 16px; font-weight: 500; border: 0; background: var(--p-soft); color: var(--p-ink); }
+body.pos [role=alertdialog] button:last-child { background: var(--p-ink); color: #fff; }
+body.pos [role=alertdialog] button.bg-red-600 { background: var(--p-red); }
+body.pos [role=dialog] :is(.font-bold, .font-semibold):not(.receipt *) { font-weight: 500; }
+.p-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.p-box { background: var(--p-soft); border-radius: 16px; padding: 16px; display: grid; gap: 14px; }
+.p-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #fff; border-radius: 12px; padding: 4px; }
+.p-seg button { min-height: 44px; border-radius: 9px; color: var(--p-mut); } .p-seg [aria-pressed=true] { background: var(--p-ink); color: #fff; font-weight: 500; }
+.p-st { font-size: 14px; font-weight: 500; white-space: nowrap; color: var(--p-ok); } .p-st.w { color: var(--p-low); } .p-st.b { color: var(--p-deep); }
+
+/* Sign in and set up */
+.p-in1 { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 32px 20px; }
+.p-in1 > div { width: 100%; max-width: 420px; }
+.p-in1 .lg { display: flex; align-items: center; gap: 11px; font-weight: 500; font-size: 18px; margin-bottom: 28px; }
+.p-in1 .lg i { font-style: normal; color: var(--p-deep); } .p-in1 .lg span:last-child { margin-left: auto; font-weight: 400; font-size: 15px; }
+.p-in1 .bx { background: #fff; border-radius: 20px; padding: 28px; }
+.p-in1 h1 { font-size: 26px; line-height: 34px; font-weight: 500; letter-spacing: -.02em; }
+.p-in1 form { display: grid; gap: 16px; margin-top: 22px; }
+
+@media (max-width: 1023px) { .p-side .hd { padding-right: 60px; } .p-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); } }
+@media (max-width: 639px) {
+  .p-top { padding: 8px 16px; gap: 8px; } .p-top > .st span { display: none; } .p-chips { margin: 0 -16px; padding: 0 16px; }
+  .p-sync { padding: 0 11px; font-size: 14px; }
+  .p-grid { gap: 10px; } .p-in1 .bx { padding: 22px 20px; }
+  body.pos [role=dialog].p-sheet { width: 100%; border-radius: 0; padding: 20px 16px; }
+}
+/* Small shop laptops: keep the pay buttons and the list on screen together. */
+@media (max-height: 680px) and (min-width: 1024px) {
+  .p-side .ft { padding: 10px 20px 14px; gap: 8px; } .p-pay .p-btn { min-height: 56px; } .p-tot b { font-size: 28px; line-height: 34px; }
+  .p-side .hd { padding-top: 8px; padding-bottom: 4px; } .p-side .ls li { padding: 9px 0; }
+}

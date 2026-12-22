@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
-import { ArrowLeft, Search, Plus, Minus, Trash2, X, ShoppingCart, Clock, Check, Menu } from "@/components/icons";
+import { Search, Plus, Minus, Trash2, X, Menu, ChevronDown } from "@/components/icons";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { localDb, getMeta, setMeta, type LocalSale, type LocalStaff, type SaleLine, type PaymentMethod } from "@/pos/localdb";
@@ -21,7 +21,6 @@ import PosCustomers from "./PosCustomers";
 import MoneyInput, { parse as parseMoney, selectAllOnFocus, MAX_PRICE } from "@/components/MoneyInput";
 import { LogoMark } from "@/components/Logo";
 import { confirmAction } from "@/components/Confirm";
-import { Kbd } from "@/components/hq/kit";
 
 /** Small live clock for the till header. */
 const Clock24 = () => {
@@ -53,20 +52,20 @@ const StatusPill = ({ onReauth }: { onReauth: () => void }) => {
   }, []);
   if (!s) return null;
   const offline = s.problem === "offline" || !s.online;
-  const tone = s.failed ? "bg-red-50 text-red-700 ring-red-200" : s.problem === "auth" || s.pending ? "bg-amber-50 text-amber-800 ring-amber-200" : offline ? "bg-stone-100 text-ink/70 ring-stone-200" : "bg-emerald-50 text-emerald-700 ring-emerald-200";
+  const waiting = `${s.pending} sale${s.pending === 1 ? "" : "s"} waiting`;
+  const tone = s.failed ? "bad" : s.problem === "auth" || s.pending ? "wait" : offline ? "off" : "";
   const label = s.failed
-    ? `${s.failed} sale(s) need attention`
+    ? `${s.failed} sale${s.failed === 1 ? " needs" : "s need"} attention`
     : s.problem === "auth"
-      ? `Tap to sign in and sync · ${s.pending} waiting`
+      ? `Sign in to sync, ${waiting}`
       : offline
-        ? `Offline · ${s.pending} waiting · still selling`
+        ? s.pending ? `Offline, ${waiting}` : "Offline, keep selling"
         : s.pending
-          ? s.syncing ? `Syncing ${s.pending}…` : `${s.pending} waiting to sync`
-          : "Online · all synced";
+          ? s.syncing ? `Syncing ${s.pending}…` : `${waiting} to sync`
+          : "All synced";
   return (
-    <button onClick={() => (s.problem === "auth" ? onReauth() : s.failed ? retryFailed() : (void syncNow(), void checkForUpdate()))} title={s.message} className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset transition hover:brightness-125 ${tone}`}>
-      <span className={`h-2 w-2 rounded-full ${s.failed ? "bg-red-500" : offline ? "bg-stone-400" : s.pending || s.problem === "auth" ? "bg-amber-500" : "bg-emerald-500"} ${s.syncing ? "animate-pulse" : ""}`} />
-      <span className="max-w-[220px] truncate">{label}</span>
+    <button onClick={() => (s.problem === "auth" ? onReauth() : s.failed ? retryFailed() : (void syncNow(), void checkForUpdate()))} title={s.message} className={`p-sync ${tone}`}>
+      <i /><span role="status">{label}</span>
     </button>
   );
 };
@@ -248,66 +247,62 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
 
 
   const cart = (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-line py-3 pl-4 pr-14 lg:pr-4">
-        <p className="font-bold">Current sale <span className="text-ink/70">({itemCount})</span></p>
-        <div className="flex gap-2">
-          <button onClick={() => setHeldOpen(true)} className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-bold"><Clock className="h-3.5 w-3.5" /> Held ({held.length})</button>
-          {lines.length > 0 && <button onClick={async () => { if (await confirmAction({ title: "Clear this sale?", body: "All items in the current sale will be removed.", confirm: "Clear sale", danger: true })) reset(); }} className="rounded-full px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50">Clear</button>}
-        </div>
+    <div className="p-side">
+      <div className="hd">
+        <h2>Current sale{itemCount > 0 && <span className="p-k p-n"> ({itemCount})</span>}</h2>
+        {lines.length > 0 && <button onClick={async () => { if (await confirmAction({ title: "Clear this sale?", body: "All items in the current sale will be removed.", confirm: "Clear sale", danger: true })) reset(); }} className="p-lk bad">Clear</button>}
+        <button onClick={() => setHeldOpen(true)} className="p-lk">Held{held.length > 0 && ` (${held.length})`}</button>
       </div>
-      <div className="flex-1 overflow-y-auto px-4">
+      <div className="ls">
         {lines.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 py-12 text-center text-ink/70">
-            <ShoppingCart className="h-10 w-10" />
-            <p className="text-sm">Tap a product, scan a barcode, or use Quick sale for anything not listed.</p>
-          </div>
+          <div className="p-none"><b>Nothing here yet</b><p className="p-k">Tap a product or scan it. Use Quick sale for anything not listed.</p></div>
         ) : (
-          <ul className="divide-y divide-line">
-            {lines.map((l, i) => (
-              <li key={`${l.product_id ?? "q"}-${i}`} className="py-2.5">
-                <div className="flex items-center gap-2">
-                  {l.product_id && products.find((p) => p.id === l.product_id)?.image && <img src={products.find((p) => p.id === l.product_id)!.image!} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />}
-                  <p className="min-w-0 flex-1 truncate text-[15px] font-bold">{l.name}{!l.product_id && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">QUICK</span>}</p>
-                  <span className="shrink-0 text-base font-extrabold tabular-nums">{formatPrice(l.unit_price * l.quantity)}</span>
-                </div>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <div className="flex items-center rounded-xl border border-line">
-                    <button aria-label="Decrease" onClick={() => setQty(i, l.quantity - 1)} className="flex h-10 w-11 items-center justify-center"><Minus className="h-5 w-5" /></button>
-                    <span className="w-7 text-center text-base font-extrabold">{l.quantity}</span>
-                    <button aria-label="Increase" onClick={() => setQty(i, l.quantity + 1)} className="flex h-10 w-11 items-center justify-center"><Plus className="h-5 w-5" /></button>
+          <ul>
+            {lines.map((l, i) => {
+              const floor = floorOf(l.product_id);
+              const low = !!l.product_id && floor > 0 && l.unit_price < floor;
+              const bad = low || !(l.unit_price > 0);
+              return (
+                <li key={`${l.product_id ?? "q"}-${i}`}>
+                  <div className="p-l1">
+                    <span>{l.name}{!l.product_id && <> <span className="p-tag">Quick sale</span></>}</span>
+                    <span className="p-n">{formatPrice(l.unit_price * l.quantity)}</span>
                   </div>
-                  <span className="text-xs text-ink/70">×</span>
-                  <input aria-label={`Unit price for ${l.name}`} inputMode="numeric" value={l.unit_price.toLocaleString("en-NG")} onChange={(e) => { const v = parseMoney(e.target.value); if (v <= MAX_PRICE) setPrice(i, v); }} {...selectAllOnFocus} onBlur={() => { if (!(l.unit_price > 0) && l.product_id && priceOf(l.product_id) > 0) setPrice(i, priceOf(l.product_id)); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} enterKeyHint="done" className={`${!(l.unit_price > 0) ? "!bg-red-50 !ring-2 !ring-red-400 " : ""}w-24 rounded-lg px-2 py-2 text-right text-sm font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-primary ${l.product_id && l.unit_price < floorOf(l.product_id) ? "bg-red-50 ring-2 ring-red-400" : l.product_id && l.unit_price !== priceOf(l.product_id) ? "bg-amber-50 ring-1 ring-amber-300" : "bg-stone-50"}`} />
-                  {l.product_id && floorOf(l.product_id) > 0 && l.unit_price < floorOf(l.product_id) && <b className="truncate text-xs text-red-700">Too low</b>}
-                  <button aria-label={`Remove ${l.name}`} onClick={() => setQty(i, 0)} className="ml-auto rounded-lg p-2 text-ink/70 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
-                </div>
-              </li>
-            ))}
+                  <div className="p-l2">
+                    <div className="p-q">
+                      <button aria-label={`One fewer ${l.name}`} onClick={() => setQty(i, l.quantity - 1)}><Minus /></button>
+                      <span>{l.quantity}</span>
+                      <button aria-label={`One more ${l.name}`} onClick={() => setQty(i, l.quantity + 1)}><Plus /></button>
+                    </div>
+                    <span className="p-k" aria-hidden>×</span>
+                    <input aria-label={`Unit price for ${l.name}`} aria-invalid={bad} inputMode="numeric" value={l.unit_price.toLocaleString("en-NG")} onChange={(e) => { const v = parseMoney(e.target.value); if (v <= MAX_PRICE) setPrice(i, v); }} {...selectAllOnFocus} onBlur={() => { if (!(l.unit_price > 0) && l.product_id && priceOf(l.product_id) > 0) setPrice(i, priceOf(l.product_id)); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} enterKeyHint="done" className={`p-up ${bad ? "bad" : l.product_id && l.unit_price !== priceOf(l.product_id) ? "ch" : ""}`} />
+                    <button aria-label={`Remove ${l.name}`} onClick={() => setQty(i, 0)} className="p-ib ml-auto"><Trash2 /></button>
+                  </div>
+                  {low && <p role="alert" className="p-er" style={{ marginTop: 6 }}>{isCashier ? "This price is too low. Raise it, or ask your manager." : `Too low. The lowest is ${formatPrice(floor)}.`}</p>}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
-      <div className="space-y-2.5 border-t border-line p-3">
-        <div className="flex items-center justify-end gap-2">
-          <button onClick={() => setExtrasOpen((v) => !v)} className={`shrink-0 rounded-lg border px-2.5 py-2 text-xs font-bold ${extrasOpen || customer.name ? "border-ink bg-ink text-white" : "border-line text-ink/70"}`}>+ Customer</button>
-        </div>
-        {extrasOpen && (
-          <div className="grid grid-cols-2 gap-2">
-            <input placeholder="Customer name" value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink/40" />
-            <input placeholder="Phone" inputMode="tel" value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink/40" />
+      <div className="ft">
+        {lines.length > 0 && (extrasOpen ? (
+          <div className="p-two">
+            <input placeholder="Customer name" aria-label="Customer name" value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} />
+            <input placeholder="Phone" aria-label="Customer phone" inputMode="tel" value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} />
           </div>
-        )}
-        {belowFloor.length > 0 && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{belowFloor.map((l) => l.name).join(", ")}: price is below the lowest allowed ({belowFloor.map((l) => formatPrice(floorOf(l.product_id))).join(", ")}).</p>}
-        <div className="flex items-baseline justify-between">
-          <span className="text-sm font-semibold text-ink/70">Total</span>
-          <span className="font-display text-[30px] font-extrabold leading-none tracking-tight tabular-nums">{formatPrice(total)}</span>
-        </div>
-        <div className="grid grid-cols-[auto_1fr_1fr_1fr] gap-2">
-          <button onClick={holdSale} disabled={!lines.length} title="Put this sale on hold and serve the next customer" className="rounded-2xl border border-line bg-white px-3 text-sm font-bold text-ink/80 transition hover:bg-stone-50 disabled:opacity-40">Hold</button>
+        ) : (
+          <div className="flex justify-between" style={{ margin: "-6px -10px -8px" }}>
+            <button onClick={() => setExtrasOpen(true)} className="p-lk">{customer.name || "Add customer"}</button>
+            <button onClick={holdSale} title="Put this sale on hold and serve the next customer" className="p-lk">Hold sale</button>
+          </div>
+        ))}
+        <div className="p-tot"><span className="p-k">Total</span><b className="p-n">{formatPrice(total)}</b></div>
+        <div className="p-pay">
           {(["cash", "card", "transfer"] as const).map((m) => (
-            <button key={m} onClick={() => { setMethod(m); setPayOpen(true); }} disabled={!lines.length} className={`flex flex-col items-center justify-center rounded-2xl py-3 text-base font-extrabold text-white transition hover:brightness-110 disabled:opacity-40 ${m === "cash" ? "bg-primary shadow-lg shadow-primary/25" : m === "card" ? "bg-ink" : "bg-emerald-700"}`}>
+            <button key={m} onClick={() => { setMethod(m); setPayOpen(true); }} disabled={!lines.length} className={`p-btn big ${m === "cash" ? "r" : "go"}`}>
               {m === "cash" ? "Cash" : m === "card" ? "Card" : "Transfer"}
-              {m === "cash" && <span className="hidden text-[10px] font-semibold opacity-80 lg:inline">F9</span>}
+              {m === "cash" && <span className="p-key hidden lg:inline">F9</span>}
             </button>
           ))}
         </div>
@@ -316,36 +311,26 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
   );
 
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-stone-100">
+    <div className="fixed inset-0 flex flex-col overflow-hidden">
       <ClockCheck />
-      <header className="flex items-center gap-3 border-b border-line bg-white px-3 py-2.5 md:px-5">
-        <LogoMark className="h-8 w-8" />
-        <div className="hidden leading-tight sm:block">
-          <p className="text-[15px] font-bold">{device.store_name}</p>
-          <p className="text-[11px] text-ink/70">POS {device.device_code} · <Clock24 /></p>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          {cashier.role !== "cashier" && (
-            <Link to="/admin" className="hidden items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-sm font-semibold text-ink transition hover:bg-stone-50 sm:inline-flex">
-              <ArrowLeft className="h-4 w-4" /> Back to HQ
-            </Link>
-          )}
+      <header className="p-top">
+        <LogoMark className="h-9 w-9 shrink-0" />
+        <div className="st hidden sm:block"><b>{device.store_name}</b><span className="p-k p-sm">POS {device.device_code}, <Clock24 /></span></div>
+        <div className="rt">
           <StatusPill onReauth={() => { setReauthPw(""); setReauthErr(""); setReauthOpen(true); }} />
-          <button onClick={() => setMenuOpen(true)} className="flex items-center gap-2 rounded-full border border-line bg-white py-1 pl-1 pr-3 text-sm font-semibold transition hover:bg-stone-50">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs text-white">{cashier.full_name[0]}</span>
-            <span className="hidden max-w-[140px] truncate sm:inline">{cashier.full_name}</span>
-            <Menu className="h-4 w-4" />
+          {!isCashier && <Link to="/admin" className="p-btn w hidden sm:inline-flex" style={{ minHeight: 44 }}>Back to HQ</Link>}
+          <button onClick={() => setMenuOpen(true)} aria-label={`Menu, ${cashier.full_name}`} className="p-btn w" style={{ minHeight: 44, padding: "0 13px" }}>
+            <span className="hidden max-w-[160px] truncate sm:inline">{cashier.full_name}</span><Menu />
           </button>
         </div>
       </header>
 
-
       <div className="flex min-h-0 flex-1">
         <section className="flex min-w-0 flex-1 flex-col">
-          <div className="space-y-3 bg-white px-3 py-3 md:px-5">
+          <div className="space-y-3 px-4 pb-3 pt-1 sm:px-5">
             <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink/70" />
+              <div className="p-find">
+                <Search />
                 <input
                   ref={searchRef}
                   autoFocus
@@ -353,50 +338,44 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") onSearchEnter(); if (e.key === "Escape") setQuery(""); }}
                   placeholder="Search or scan"
-                  className="w-full rounded-xl border border-line bg-stone-50 py-4 pl-12 text-base pr-10 text-[15px] outline-none focus:border-ink/40 focus:ring-4 focus:ring-ink/5 focus:bg-white"
+                  aria-label="Search or scan"
+                  className="p-in"
                 />
-                {query && <button aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 p-1"><X className="h-4 w-4" /></button>}
+                {query && <button aria-label="Clear search" onClick={() => { setQuery(""); searchRef.current?.focus(); }} className="p-ib"><X /></button>}
               </div>
-              <button onClick={() => { setQuick({ name: "", price: "", qty: "1" }); setQuickOpen(true); }} className="flex shrink-0 items-center gap-2 rounded-xl bg-ink px-5 text-base font-bold text-white transition hover:bg-ink/90">
-                <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Quick sale</span><span className="sm:hidden">Quick</span> <span className="hidden lg:inline"><Kbd dark>F4</Kbd></span>
+              <button onClick={() => { setQuick({ name: "", price: "", qty: "1" }); setQuickOpen(true); }} className="p-btn go" style={{ minHeight: 56, borderRadius: 14 }}>
+                <Plus /> <span className="hidden sm:inline">Quick sale</span><span className="sm:hidden">Quick</span> <span className="p-key hidden lg:inline">F4</span>
               </button>
             </div>
-            <div className="flex gap-2 overflow-x-auto scrollbar-hide">
-              {depts.map((d) => (
-                <button key={d} onClick={() => setDept(d)} className={`shrink-0 rounded-full px-5 py-3 text-[15px] font-bold ${dept === d ? "bg-ink text-white shadow-sm" : "bg-stone-100 text-ink/65"}`}>{d}</button>
-              ))}
+            <div className="p-chips">
+              {depts.map((d) => <button key={d} aria-pressed={dept === d} onClick={() => setDept(d)} className="p-chip">{d}</button>)}
             </div>
           </div>
-          <div className="flex-1 overflow-y-auto p-3 pb-24 md:p-5 lg:pb-5">
+          <div className="flex-1 overflow-y-auto px-4 pb-28 sm:px-5 lg:pb-5">
             {products.length === 0 ? (
-              <div className="py-16 text-center text-ink/70">
-                <p className="font-bold">No products on this POS yet</p>
-                <p className="mt-1 text-sm">They download automatically when the POS is online. You can still sell with Quick sale.</p>
-              </div>
+              <div className="p-none"><b>No products on this POS yet</b><p className="p-k">They download by themselves when the POS is online. You can still sell with Quick sale.</p></div>
             ) : (
               <>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+              <div className="p-grid">
                 {visible.filter((p) => query.trim() || qtyLeft(p.id) > 0 || lines.some((l) => l.product_id === p.id)).map((p) => {
                   const left = qtyLeft(p.id);
                   const inCart = lines.filter((l) => l.product_id === p.id).reduce((s, l) => s + l.quantity, 0);
+                  const code = p.barcode && !/^PRD-/i.test(p.barcode) ? p.barcode : null;
+                  const info = [p.condition === "UK Used" ? "UK-used" : p.condition, code].filter(Boolean).join(", ");
                   return (
-                    <div key={p.id} className="relative">
-                    <button onClick={() => add(p.id)} aria-label={`Add ${p.name}`} className={`group relative flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-white text-left shadow-[0_1px_2px_rgba(16,16,20,0.04)] transition hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 ${inCart > 0 ? "border-primary ring-2 ring-primary/15" : "border-line hover:border-ink/20"}`}>
-                      <div className={`relative overflow-hidden bg-stone-100 ${p.image ? "aspect-[4/3]" : "h-14"}`}>
-                        {p.image && <img src={p.image} alt="" loading="lazy" className={`h-full w-full object-cover transition duration-300 group-hover:scale-[1.03] ${left <= 0 ? "opacity-50 grayscale" : ""}`} />}
-                        {left <= 0 && <span className="absolute left-2 top-2 rounded-md bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink/70 backdrop-blur">Not in stock here</span>}
-                      </div>
-                      {inCart > 0 && <span className="absolute right-2 top-2 flex h-7 min-w-7 items-center justify-center rounded-full bg-primary px-2 text-xs font-bold text-white shadow-lg shadow-primary/30">{inCart}</span>}
-                      <div className="flex flex-1 flex-col p-3">
-                        <p className="line-clamp-2 text-[15px] font-bold leading-tight">{p.name}</p>
-                        <p className="mt-0.5 text-[11px] text-ink/70">{[p.condition, p.barcode && !/^PRD-/i.test(p.barcode) ? p.barcode : null].filter(Boolean).join(" · ")}</p>
-                        <div className="mt-auto flex items-end justify-between pt-2">
-                          {priceOf(p.id) > 0 ? <span className="text-lg font-extrabold tabular-nums">{formatPrice(priceOf(p.id))}</span> : <span className="text-sm font-bold text-amber-700">Enter price</span>}
-                          {left > 0 && <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${left <= 3 ? "bg-amber-50 text-amber-700" : "bg-stone-100 text-ink/70"}`}>{left} left</span>}
-                        </div>
-                      </div>
-                    </button>
-                    {inCart > 0 && <button aria-label={`Remove one ${p.name}`} onClick={() => removeOne(p.id)} className="absolute left-2 top-2 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white text-ink shadow-md ring-1 ring-line active:scale-95"><Minus className="h-4 w-4" /></button>}
+                    <div key={p.id} className={`p-card ${inCart > 0 ? "on" : ""} ${p.image ? "im" : ""}`}>
+                      <button onClick={() => add(p.id)} aria-label={`Add ${p.name}`}>
+                        {p.image && <img src={p.image} alt="" loading="lazy" />}
+                        <span className="tx">
+                          <span className="nm">{p.name}</span>
+                          {info && <span className="p-k p-sm">{info}</span>}
+                          <span className="pr">
+                            {priceOf(p.id) > 0 ? <b className="p-n">{formatPrice(priceOf(p.id))}</b> : <span className="p-low">Type a price</span>}
+                            <span className={`p-sm p-n ${left <= 3 ? "p-low" : "p-k"}`}>{left > 0 ? `${left} left` : "None left"}</span>
+                          </span>
+                        </span>
+                      </button>
+                      {inCart > 0 && <div className="p-got"><button aria-label={`Remove one ${p.name}`} onClick={() => removeOne(p.id)}><Minus /></button><span aria-label={`${inCart} in this sale`}>{inCart}</span></div>}
                     </div>
                   );
                 })}
@@ -405,14 +384,10 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
                 const out = visible.filter((p) => qtyLeft(p.id) <= 0 && !lines.some((l) => l.product_id === p.id));
                 if (!out.length) return null;
                 return (
-                  <details className="mt-6">
-                    <summary className="cursor-pointer text-sm font-bold text-ink/70">Not in stock at this store ({out.length})</summary>
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                      {out.map((p) => (
-                        <button key={p.id} onClick={() => add(p.id)} className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-line bg-white px-3 py-2.5 text-left text-sm text-ink/70 hover:border-ink/25">
-                          <span className="truncate">{p.name}</span><span className="shrink-0 tabular-nums">{formatPrice(priceOf(p.id))}</span>
-                        </button>
-                      ))}
+                  <details className="p-out mt-5">
+                    <summary>Not in stock at this store ({out.length}) <ChevronDown /></summary>
+                    <div className="p-rows mt-2">
+                      {out.map((p) => <button key={p.id} onClick={() => add(p.id)} className="p-row"><span>{p.name}</span><span className="p-k p-n">{formatPrice(priceOf(p.id))}</span></button>)}
                     </div>
                   </details>
                 );
@@ -420,36 +395,33 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
               </>
             )}
             {products.length > 0 && visible.length === 0 && (
-              <div className="py-16 text-center">
-                <p className="text-ink/70">No products match “{query}”.</p>
-                <button onClick={() => { setQuick({ name: query, price: "", qty: "1" }); setQuickOpen(true); }} className="mt-3 rounded-full bg-black px-5 py-2.5 text-sm font-bold text-white">Sell “{query}” as a quick sale</button>
+              <div className="p-none">
+                <b>Nothing matches “{query}”</b><p className="p-k">You can still sell it.</p>
+                <button onClick={() => { setQuick({ name: query, price: "", qty: "1" }); setQuickOpen(true); }} className="p-btn go mt-3">Sell as a quick sale</button>
               </div>
             )}
           </div>
         </section>
-        <aside className="hidden w-[440px] shrink-0 border-l border-line bg-white lg:block">{cart}</aside>
+        <aside className="hidden w-[420px] shrink-0 overflow-hidden rounded-tl-[20px] bg-white lg:block">{cart}</aside>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white p-3 lg:hidden">
-        <button onClick={() => setCartSheet(true)} className="flex w-full items-center justify-between rounded-2xl bg-primary px-5 py-5 text-lg text-white">
-          <span className="font-bold">View sale ({itemCount})</span>
-          <span className="text-lg font-extrabold tabular-nums">{formatPrice(total)}</span>
-        </button>
+      <div className="p-bar lg:hidden">
+        <button onClick={() => setCartSheet(true)} className="p-btn go big full"><span>{itemCount ? `View sale (${itemCount})` : "View sale"}</span><span className="p-n">{formatPrice(total)}</span></button>
       </div>
       <Sheet open={cartSheet} onOpenChange={setCartSheet}>
-        <SheetContent side="bottom" className="h-[90dvh] p-0">
+        <SheetContent side="bottom" className="p-low-sheet p-0">
           <SheetHeader className="sr-only"><SheetTitle>Current sale</SheetTitle><SheetDescription>Items in this sale</SheetDescription></SheetHeader>
           {cart}
         </SheetContent>
       </Sheet>
 
       <Dialog open={reauthOpen} onOpenChange={setReauthOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="p-pop max-w-md">
           <DialogHeader>
             <DialogTitle>Sign in to sync</DialogTitle>
             <DialogDescription>Your sales are saved on this computer. Enter your password to send them.</DialogDescription>
           </DialogHeader>
-          <form className="space-y-3" onSubmit={async (e) => {
+          <form className="space-y-4" onSubmit={async (e) => {
             e.preventDefault();
             setReauthBusy(true); setReauthErr("");
             try {
@@ -459,23 +431,24 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
               toast.success("Signed in. Syncing your sales…");
             } catch (err) { setReauthErr((err as Error).message); } finally { setReauthBusy(false); }
           }}>
-            <p className="text-sm">Signed in as <b>{me.full_name}</b> (@{me.username})</p>
-            <PasswordInput autoFocus required autoComplete="current-password" placeholder="Password" value={reauthPw} onChange={(e) => setReauthPw(e.target.value)} className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-ink/40" />
-            {reauthErr && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{reauthErr}</p>}
-            <button disabled={reauthBusy} className="w-full rounded-xl bg-primary py-3.5 font-bold text-white disabled:opacity-60">{reauthBusy ? "Signing in…" : "Sign in and sync"}</button>
+            <label className="p-f">Password for {me.full_name} ({me.username})
+              <PasswordInput autoFocus required autoComplete="current-password" value={reauthPw} onChange={(e) => setReauthPw(e.target.value)} className="mt-1.5" />
+            </label>
+            {reauthErr && <p role="alert" className="p-er">{reauthErr}</p>}
+            <button disabled={reauthBusy} className="p-btn go full">{reauthBusy ? "Signing in…" : "Sign in and sync"}</button>
           </form>
         </DialogContent>
       </Dialog>
 
       {/* Product with no price yet: the cashier types it */}
       <Dialog open={!!askPrice} onOpenChange={(o) => !o && setAskPrice(null)}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="p-pop max-w-md">
           <DialogHeader>
             <DialogTitle>Price for {askPrice?.name}</DialogTitle>
             <DialogDescription>This product has no price yet. Type what the customer is paying for one.</DialogDescription>
           </DialogHeader>
           <form
-            className="space-y-3"
+            className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
               const price = toNumber(askPrice?.price ?? "");
@@ -485,20 +458,20 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
             }}
           >
             <MoneyInput label="Price" size="lg" autoFocus value={toNumber(askPrice?.price ?? "")} onChange={(n) => askPrice && setAskPrice({ ...askPrice, price: String(n || "") })} />
-            <button className="w-full rounded-xl bg-primary py-3.5 font-bold text-white">Add to sale</button>
+            <button className="p-btn go full">Add to sale</button>
           </form>
         </DialogContent>
       </Dialog>
 
       {/* Quick sale */}
       <Dialog open={quickOpen} onOpenChange={setQuickOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="p-pop max-w-md">
           <DialogHeader>
             <DialogTitle>Quick sale</DialogTitle>
-            <DialogDescription>Sell something that isn't in the system. It's reported to the owner as an unlisted item.</DialogDescription>
+            <DialogDescription>For something that isn't in the system. The owner is told about it.</DialogDescription>
           </DialogHeader>
           <form
-            className="space-y-3"
+            className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
               const price = toNumber(quick.price);
@@ -509,59 +482,57 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
               setQuery("");
             }}
           >
-            <label className="block text-sm font-semibold">What is it? <span className="font-normal text-ink/70">(optional)</span>
-              <input value={quick.name} onChange={(e) => setQuick({ ...quick, name: e.target.value })} placeholder="e.g. Phone pouch" className="mt-1.5 w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-ink/40 focus:ring-4 focus:ring-ink/5" />
+            <label className="p-f">What is it? (you can leave this empty)
+              <input value={quick.name} onChange={(e) => setQuick({ ...quick, name: e.target.value })} />
             </label>
-            <div className="grid grid-cols-[1fr_90px] items-start gap-2">
+            <div className="grid grid-cols-[1fr_96px] items-start gap-3">
               <MoneyInput label="Price" autoFocus value={toNumber(quick.price)} onChange={(n) => setQuick({ ...quick, price: String(n || "") })} />
-              <label className="block text-sm font-semibold">Qty
-                <input inputMode="numeric" value={quick.qty} onChange={(e) => setQuick({ ...quick, qty: e.target.value })} className="mt-1.5 w-full rounded-xl border border-line px-4 py-3 text-right font-bold outline-none focus:border-ink/40 focus:ring-4 focus:ring-ink/5" />
+              <label className="p-f">How many
+                <input inputMode="numeric" value={quick.qty} onChange={(e) => setQuick({ ...quick, qty: e.target.value })} style={{ textAlign: "right" }} />
               </label>
             </div>
-            <button className="w-full rounded-xl bg-primary py-3.5 font-bold text-white">Add to sale</button>
+            <button className="p-btn go full">Add to sale</button>
           </form>
         </DialogContent>
       </Dialog>
 
       {/* Checkout: the receipt itself, with Paid (print / don't print) or Cancel. */}
       <Dialog open={payOpen} onOpenChange={(o) => !paying && setPayOpen(o)}>
-        <DialogContent className="max-w-sm gap-3 p-5">
-          <DialogHeader className="sr-only">
-            <DialogTitle>Receipt</DialogTitle>
-            <DialogDescription>Check the receipt, then confirm payment.</DialogDescription>
+        <DialogContent className="p-pop max-w-md">
+          <DialogHeader>
+            <DialogTitle>Collect by {method === "cash" ? "cash" : method === "card" ? "card" : method === "transfer" ? "transfer" : "split"}</DialogTitle>
+            <DialogDescription className="sr-only">Check the receipt, then confirm payment.</DialogDescription>
           </DialogHeader>
-          <div className="flex items-center justify-between rounded-xl bg-stone-50 px-4 py-2.5">
-            <span className="text-sm font-semibold text-ink/70">Collect by <b className="text-ink">{method === "cash" ? "Cash" : method === "card" ? "Card" : method === "transfer" ? "Transfer" : "Split"}</b></span>
-            <span className="font-display text-[28px] font-extrabold tabular-nums">{formatPrice(total)}</span>
-          </div>
+          <div className="p-tot" style={{ marginTop: -10 }}><b className="p-n">{formatPrice(total)}</b></div>
           {/* The receipt the customer gets. Only this box scrolls on long sales; the buttons stay on screen. */}
-          <div className="max-h-[42vh] overflow-y-auto rounded-xl border border-line"><PosReceipt sale={preview} store={storeInfo} /></div>
+          <div className="max-h-[38vh] overflow-y-auto rounded-2xl bg-[#F5F4F1] p-3"><PosReceipt sale={preview} store={storeInfo} /></div>
           {lines.some((l) => !(l.unit_price > 0)) && (
-            <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
-              Can't take payment yet: {lines.filter((l) => !(l.unit_price > 0)).map((l) => l.name).join(", ")} {lines.filter((l) => !(l.unit_price > 0)).length === 1 ? "has" : "have"} no price. Tap Cancel and type the price in the sale.
+            <p role="alert" className="p-er">
+              Can't take payment yet: {lines.filter((l) => !(l.unit_price > 0)).map((l) => l.name).join(", ")} {lines.filter((l) => !(l.unit_price > 0)).length === 1 ? "has" : "have"} no price. Press Cancel and type the price in the sale.
             </p>
           )}
-          <button autoFocus onClick={() => complete(true)} disabled={!canComplete} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-5 text-lg font-extrabold text-white disabled:opacity-40">
-            <Check className="h-6 w-6" /> {paying ? "Saving…" : "Paid · print receipt"} <span className="hidden rounded-md bg-black/20 px-1.5 py-0.5 text-xs font-semibold lg:inline">Enter</span>
-          </button>
-          <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => complete(false)} disabled={!canComplete} className="rounded-2xl border border-line py-4 text-base font-bold disabled:opacity-40">Paid · don't print</button>
-            <button onClick={() => setPayOpen(false)} disabled={paying} className="rounded-2xl border border-line py-4 text-base font-bold text-ink/70">Cancel</button>
+          {belowFloor.length > 0 && <p role="alert" className="p-er">Can't take payment yet: the price of {belowFloor.map((l) => l.name).join(", ")} is too low. Press Cancel and raise it.</p>}
+          <div className="grid gap-2">
+            <button autoFocus onClick={() => complete(true)} disabled={!canComplete} className="p-btn r big full">{paying ? "Saving…" : "Paid, print receipt"} <span className="p-key hidden lg:inline">Enter</span></button>
+            <div className="p-two">
+              <button onClick={() => setPayOpen(false)} disabled={paying} className="p-btn" style={{ minHeight: 56 }}>Cancel</button>
+              <button onClick={() => complete(false)} disabled={!canComplete} className="p-btn" style={{ minHeight: 56 }}>Paid, don't print</button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
 
       {/* Reprint from today's sales */}
       <Dialog open={!!reprint} onOpenChange={(o) => { if (!o) { setReprint(null); searchRef.current?.focus(); } }}>
-        <DialogContent className="max-h-[92dvh] max-w-sm overflow-y-auto">
+        <DialogContent className="p-pop max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-xl font-extrabold">Receipt {reprint?.receipt_no}</DialogTitle>
+            <DialogTitle>Receipt {reprint?.receipt_no}</DialogTitle>
             <DialogDescription>Reprint for the customer.</DialogDescription>
           </DialogHeader>
-          {reprint && <div className="print-area rounded-xl border border-line"><PosReceipt sale={reprint} store={storeInfo} /></div>}
-          <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => printReceipt()} className="rounded-xl bg-primary py-3 text-sm font-bold text-white">Print receipt</button>
-            <button onClick={() => setReprint(null)} className="rounded-xl border border-line py-3 text-sm font-bold">Close</button>
+          {reprint && <div className="max-h-[56vh] overflow-y-auto rounded-2xl bg-[#F5F4F1] p-3 print:max-h-none"><div className="print-area"><PosReceipt sale={reprint} store={storeInfo} /></div></div>}
+          <div className="p-two">
+            <button onClick={() => setReprint(null)} className="p-btn">Close</button>
+            <button onClick={() => printReceipt()} className="p-btn go">Print receipt</button>
           </div>
         </DialogContent>
       </Dialog>
@@ -571,18 +542,15 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
 
       {/* Held sales */}
       <Dialog open={heldOpen} onOpenChange={setHeldOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="p-pop max-w-md">
           <DialogHeader><DialogTitle>Held sales</DialogTitle><DialogDescription>Park a sale while a customer decides, then pick it back up.</DialogDescription></DialogHeader>
-          {held.length === 0 ? <p className="py-6 text-center text-sm text-ink/70">No sales on hold.</p> : (
-            <ul className="divide-y divide-line">
+          {held.length === 0 ? <p className="py-6 text-center p-k">No sales on hold.</p> : (
+            <ul className="p-rows">
               {held.map((h) => (
-                <li key={h.id} className="flex items-center justify-between gap-3 py-3">
-                  <div>
-                    <p className="text-sm font-bold">{h.label}</p>
-                    <p className="text-xs text-ink/70">{h.lines.reduce((s, l) => s + l.quantity, 0)} items · {formatPrice(h.lines.reduce((s, l) => s + l.unit_price * l.quantity, 0))}</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button onClick={() => setMeta("held", held.filter((x) => x.id !== h.id))} className="rounded-lg px-3 py-1.5 text-xs font-bold text-red-600">Delete</button>
+                <li key={h.id} className="p-row">
+                  <span><span className="p-b">{h.label}</span><span className="p-k p-sm block">{h.lines.reduce((s, l) => s + l.quantity, 0)} items, {formatPrice(h.lines.reduce((s, l) => s + l.unit_price * l.quantity, 0))}</span></span>
+                  <span className="flex shrink-0 gap-1">
+                    <button onClick={() => setMeta("held", held.filter((x) => x.id !== h.id))} className="p-lk bad">Delete</button>
                     <button
                       onClick={async () => {
                         const rest = held.filter((x) => x.id !== h.id);
@@ -590,11 +558,11 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
                         setLines(h.lines);
                         setHeldOpen(false);
                       }}
-                      className="rounded-lg bg-black px-3 py-1.5 text-xs font-bold text-white"
+                      className="p-btn"
                     >
                       Resume
                     </button>
-                  </div>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -602,73 +570,71 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
         </DialogContent>
       </Dialog>
 
-      <PosCustomers open={customersOpen} onOpenChange={setCustomersOpen} storeId={device.store_id} products={products} priceOf={priceOf} />
+      <PosCustomers open={customersOpen} onOpenChange={setCustomersOpen} storeId={device.store_id} products={products} priceOf={priceOf} showFloor={!isCashier} />
 
       {/* Menu */}
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="right" className="w-full max-w-xs">
-          <SheetHeader><SheetTitle>{cashier.full_name}</SheetTitle><SheetDescription>{device.store_name} · POS {device.device_code} · signed in as {me.username}</SheetDescription></SheetHeader>
-          <div className="mt-6 space-y-2">
+        <SheetContent side="right" className="p-sheet sm:max-w-none">
+          <SheetHeader><SheetTitle>{cashier.full_name}</SheetTitle><SheetDescription>{device.store_name}, POS {device.device_code}. Signed in as {me.username}.</SheetDescription></SheetHeader>
+          <div className="p-rows mt-5">
             {[
               { label: isCashier ? "Today's sales" : "Sales by day", on: () => { setHistDay(ymd(new Date())); setHistoryOpen(true); } },
-              { label: "Customers (bulk orders)", on: () => setCustomersOpen(true) },
+              { label: "Customers and bulk orders", on: () => setCustomersOpen(true) },
               { label: "Sync now", on: () => { void syncNow(); void checkForUpdate(); } },
               { label: "How to sell (print the sheet)", on: () => { window.open("/how-to-sell.html", "_blank"); } },
-              { label: "Sign out (switch person)", on: async () => { if (await confirmAction({ title: "Sign out of this POS?", body: "The next person signs in with their own username and password.", confirm: "Sign out" })) signOutTill().catch((e) => toast.error((e as Error).message)); } },
-              ...(cashier.role !== "cashier" ? [{ label: "Back to HQ", on: () => { window.location.href = "/admin"; } }] : []),
-            ].map((x) => (
-              <button key={x.label} onClick={() => { setMenuOpen(false); x.on(); }} className="w-full rounded-xl border border-line px-4 py-3 text-left font-semibold hover:border-black/40">{x.label}</button>
-            ))}
+              ...(!isCashier ? [{ label: "Back to HQ", on: () => { window.location.href = "/admin"; } }] : []),
+              { label: "Sign out, or switch person", on: async () => { if (await confirmAction({ title: "Sign out of this POS?", body: "The next person signs in with their own username and password.", confirm: "Sign out" })) signOutTill().catch((e) => toast.error((e as Error).message)); } },
+            ].map((x) => <button key={x.label} onClick={() => { setMenuOpen(false); x.on(); }} className="p-row">{x.label}</button>)}
           </div>
-          <p className="mt-6 text-xs text-ink/70">Shortcuts: F2 search · F4 quick sale · F9 cash</p>
+          <p className="p-k p-sm mt-6 hidden lg:block">Keys: F2 search, F4 quick sale, F9 cash</p>
         </SheetContent>
       </Sheet>
 
       {/* Today's sales on this till */}
       <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
+        <SheetContent side="right" className="p-sheet sm:max-w-none">
           <SheetHeader>
             <SheetTitle>{isToday ? "Today on this POS" : new Date(histDay + "T12:00:00").toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" })}</SheetTitle>
-            <SheetDescription>{todaysSales.filter((s) => s.status === "completed").length} sales{isCashier ? "" : " · "}{isCashier ? "" : formatPrice(todaysSales.filter((s) => s.status === "completed").reduce((t, s) => t + s.total, 0))}</SheetDescription>
+            <SheetDescription>{todaysSales.filter((s) => s.status === "completed").length} sale{todaysSales.filter((s) => s.status === "completed").length === 1 ? "" : "s"}{isCashier ? "" : `, ${formatPrice(todaysSales.filter((s) => s.status === "completed").reduce((t, s) => t + s.total, 0))}`}</SheetDescription>
           </SheetHeader>
           {/* Pick any day, or step one day back / forward. */}
-          {!isCashier && <div className="mt-3 flex items-center gap-2">
-            <button onClick={() => shiftDay(-1)} aria-label="Day before" className="rounded-lg border border-line px-3 py-2 text-sm font-bold">‹</button>
-            <input type="date" value={histDay} max={ymd(new Date())} onChange={(e) => e.target.value && setHistDay(e.target.value)} aria-label="Pick a day" className="flex-1 rounded-lg border border-line px-3 py-2 text-sm font-semibold" />
-            <button onClick={() => shiftDay(1)} disabled={isToday} aria-label="Next day" className="rounded-lg border border-line px-3 py-2 text-sm font-bold disabled:opacity-30">›</button>
-            {!isToday && <button onClick={() => setHistDay(ymd(new Date()))} className="rounded-lg px-2 py-2 text-xs font-bold text-primary">Today</button>}
+          {!isCashier && <div className="mt-4 flex items-center gap-2">
+            <button onClick={() => shiftDay(-1)} aria-label="Day before" className="p-btn" style={{ padding: "0 14px" }}><ChevronDown className="rotate-90" /></button>
+            <input type="date" value={histDay} max={ymd(new Date())} onChange={(e) => e.target.value && setHistDay(e.target.value)} aria-label="Pick a day" className="flex-1" />
+            <button onClick={() => shiftDay(1)} disabled={isToday} aria-label="Next day" className="p-btn" style={{ padding: "0 14px" }}><ChevronDown className="-rotate-90" /></button>
+            {!isToday && <button onClick={() => setHistDay(ymd(new Date()))} className="p-lk">Today</button>}
           </div>}
           {(() => {
             const done = todaysSales.filter((s) => s.status === "completed");
             const cash = done.reduce((t, s) => t + s.payments.filter((p) => p.method === "cash").reduce((a, p) => a + p.amount, 0) - s.change_given, 0);
             const other = done.reduce((t, s) => t + s.payments.filter((p) => p.method !== "cash").reduce((a, p) => a + p.amount, 0), 0);
             return done.length && !isCashier ? (
-              <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                <div className="rounded-lg bg-stone-100 px-3 py-2"><p className="text-xs text-ink/70">Cash</p><p className="font-bold tabular-nums">{formatPrice(cash)}</p></div>
-                <div className="rounded-lg bg-stone-100 px-3 py-2"><p className="text-xs text-ink/70">Transfer / card</p><p className="font-bold tabular-nums">{formatPrice(other)}</p></div>
+              <div className="p-two mt-3">
+                <div className="p-box" style={{ gap: 0, padding: "12px 14px" }}><span className="p-k p-sm">Cash</span><span className="p-b p-n">{formatPrice(cash)}</span></div>
+                <div className="p-box" style={{ gap: 0, padding: "12px 14px" }}><span className="p-k p-sm">Transfer and card</span><span className="p-b p-n">{formatPrice(other)}</span></div>
               </div>
             ) : null;
           })()}
-          <ul className="mt-4 divide-y divide-line">
+          <ul className="p-rows mt-3">
             {todaysSales.map((s) => (
-              <li key={s.id} className="flex items-center justify-between gap-2 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-bold">{s.receipt_no}{isCashier ? "" : ` · ${formatPrice(s.total)}`}{s.status === "refunded" ? " · refunded" : ""}</p>
-                  <p className="truncate text-xs text-ink/70">{new Date(s.created_at).toLocaleTimeString("en-NG", { timeStyle: "short" })} · {s.cashier_name} · {s.lines.map((l) => (isCashier ? `${l.name} ×${l.quantity}` : l.name)).join(", ")}</p>
-                  {s.sync_error && <p className="text-xs text-red-600">{s.sync_error}</p>}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${s.sync === "synced" ? "bg-green-100 text-green-800" : s.sync === "failed" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-900"}`}>{s.sync === "synced" ? "Synced" : s.sync === "failed" ? "Problem" : "Waiting"}</span>
-                  {!isCashier && <button onClick={() => { setHistoryOpen(false); setReprint(s); }} className="rounded-lg px-2 py-1 text-xs font-bold hover:bg-stone-100">Receipt</button>}
+              <li key={s.id} style={{ padding: "12px 0" }}>
+                <div className="p-l1"><span className="p-b">{s.receipt_no}{s.status === "refunded" ? ", refunded" : ""}</span>{!isCashier && <span className="p-n">{formatPrice(s.total)}</span>}</div>
+                <p className="p-k p-sm">{s.lines.map((l) => (l.quantity > 1 || isCashier ? `${l.name} × ${l.quantity}` : l.name)).join(", ")}</p>
+                {s.sync_error && <p className="p-er">{s.sync_error}</p>}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="p-k p-sm">{new Date(s.created_at).toLocaleTimeString("en-NG", { timeStyle: "short" })}, {s.cashier_name}</span>
+                  <span className="flex items-center gap-1">
+                    <span className={`p-st ${s.sync === "synced" ? "" : s.sync === "failed" ? "b" : "w"}`}>{s.sync === "synced" ? "Synced" : s.sync === "failed" ? "Problem" : "Waiting to sync"}</span>
+                    {!isCashier && <button onClick={() => { setHistoryOpen(false); setReprint(s); }} className="p-lk" style={{ marginRight: -10 }}>Receipt</button>}
+                  </span>
                 </div>
               </li>
             ))}
           </ul>
-          {todaysSales.length === 0 && <p className="py-10 text-center text-sm text-ink/70">{isToday ? "No sales yet today." : "No sales on this day on this POS."}</p>}
-          <p className="mt-4 text-xs text-ink/70">Refunds are done by a manager in the admin.</p>
+          {todaysSales.length === 0 && <p className="p-none p-k">{isToday ? "No sales yet today." : "No sales on this day on this POS."}</p>}
+          <p className="p-k p-sm mt-4">A manager does refunds in HQ.</p>
         </SheetContent>
       </Sheet>
-
     </div>
   );
 };

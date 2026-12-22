@@ -16,7 +16,7 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ["Plus Jakarta Sans", "system-ui", "sans-serif"],
+        sans: ["Public Sans HQ", "system-ui", "sans-serif"],
       },
       colors: {
         ink: "#111114",

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { toast } from "sonner";
 import PasswordInput from "@/components/PasswordInput";
@@ -12,52 +12,20 @@ import { getMe, signIn, listStores, setupTill, setCashier, getCashier, resumeFro
 import { supabase, takeDeliberateSignOut, markDeliberateSignOut } from "@/lib/supabase";
 import { setMeta } from "@/pos/localdb";
 import PosSell from "./PosSell";
+import "./pos.css";
 import { LogoMark } from "@/components/Logo";
 
-const LiveClock = () => {
-  const [now, setNow] = useState(new Date());
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 15_000);
-    return () => clearInterval(t);
-  }, []);
-  return (
-    <div>
-      <p className="font-display text-6xl font-extrabold tracking-tight tabular-nums">{now.toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" })}</p>
-      <p className="mt-1 text-sm text-ink/70">{now.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" })}</p>
-    </div>
-  );
-};
-
-/** Split screen: a dark brand panel (store, clock, offline promise) beside the task at hand. */
-const Shell = ({ children, store }: { children: React.ReactNode; store?: string }) => (
-  <div className="grid min-h-[100dvh] bg-stone-100 lg:grid-cols-[minmax(380px,0.9fr)_1.1fr]">
+/** One panel in the middle of the screen: sign in, or pick the store. */
+const Shell = ({ children }: { children: React.ReactNode }) => (
+  <main className="p-in1">
     <Helmet><title>Toyes Tech POS</title></Helmet>
-    <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-line bg-white p-10 text-ink lg:flex">
-      <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-primary/10 blur-3xl" />
-      <div className="relative flex items-center gap-3">
-        <LogoMark className="h-10 w-10" />
-        <div className="leading-tight">
-          <p className="text-lg font-extrabold">Toyes<span className="text-primary">Tech</span></p>
-          <p className="text-xs text-ink/70">Point of sale{store ? ` · ${store}` : ""}</p>
-        </div>
-      </div>
-      <div className="relative"><LiveClock /></div>
-      <ul className="relative space-y-2.5 text-sm text-ink/65">
-        <li className="flex items-center gap-2.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Keeps selling with no internet</li>
-        <li className="flex items-center gap-2.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Every sale syncs automatically, once</li>
-        <li className="flex items-center gap-2.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> The owner is alerted by email</li>
-      </ul>
-    </aside>
-    <main className="flex items-center justify-center p-4 sm:p-8">
-      <div className="w-full max-w-md">
-        <div className="mb-8 flex items-center gap-2.5 lg:hidden"><LogoMark className="h-9 w-9" /><span className="text-lg font-extrabold">Toyes<span className="text-primary">Tech</span> <span className="text-xs font-semibold text-ink/70">POS</span></span></div>
-        {children}
-      </div>
-    </main>
-  </div>
+    <div>
+      <div className="lg"><LogoMark className="h-9 w-9" /><span>Toyes<i>Tech</i></span><span className="p-k">Point of sale</span></div>
+      <div className="bx">{children}</div>
+      <p className="p-k p-sm" style={{ marginTop: 18, textAlign: "center" }}>Keeps selling with no internet. Sales sync by themselves.</p>
+    </div>
+  </main>
 );
-
-const inputCls = "w-full rounded-xl border border-line bg-white px-4 py-3.5 text-[15px] outline-none transition placeholder:text-ink/35 focus:border-ink/40 focus:ring-4 focus:ring-ink/5";
 
 const SignIn = () => {
   const [form, setForm] = useState({ username: "", password: "" });
@@ -65,10 +33,9 @@ const SignIn = () => {
   const [busy, setBusy] = useState(false);
   return (
     <Shell>
-      <h1 className="font-display text-[30px] font-extrabold leading-tight tracking-tight">Sign in to the POS</h1>
-      <p className="mt-1 text-sm text-ink/70">Same username and password as HQ. You stay signed in on this computer.</p>
+      <h1>Sign in to the POS</h1>
+      <p className="p-k" style={{ marginTop: 4 }}>Same username and password as HQ. You stay signed in on this computer.</p>
       <form
-        className="mt-6 space-y-3"
         onSubmit={async (e) => {
           e.preventDefault();
           setError("");
@@ -83,10 +50,10 @@ const SignIn = () => {
           }
         }}
       >
-        <input className={inputCls} placeholder="Username or email" autoComplete="username" autoCapitalize="none" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
-        <PasswordInput className={inputCls} placeholder="Password" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
-        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        <button disabled={busy} className="w-full rounded-xl bg-primary py-3.5 font-semibold text-white shadow-[0_1px_2px_rgba(225,20,20,0.3)] transition hover:brightness-110 disabled:opacity-60">{busy ? "Signing in…" : "Sign in"}</button>
+        <label className="p-f">Username or email<input className="p-in" autoComplete="username" autoCapitalize="none" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required /></label>
+        <label className="p-f">Password<PasswordInput className="p-in mt-1.5" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></label>
+        {error && <p role="alert" className="p-er" style={{ marginTop: 6 }}>{error}</p>}
+        <button disabled={busy} className="p-btn go full">{busy ? "Signing in…" : "Sign in"}</button>
       </form>
     </Shell>
   );
@@ -120,21 +87,21 @@ const ChooseStore = ({ role, storeId }: { role: string; storeId: string | null }
   }, [role, storeId]);
   return (
     <Shell>
-      <h1 className="font-display text-[30px] font-extrabold leading-tight tracking-tight">Set up this POS</h1>
-      <p className="mt-1 text-sm text-ink/70">Tap the store this computer sells for. You only do this once.</p>
-      {stores === null && !error && <p className="mt-6 text-sm text-ink/70">Loading stores…</p>}
-      {stores?.length === 0 && <p className="mt-6 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">No stores yet. The owner needs to add stores in the admin first.</p>}
+      <h1>Set up this POS</h1>
+      <p className="p-k" style={{ marginTop: 4 }}>Tap the store this computer sells for. You only do this once.</p>
+      {stores === null && !error && <p className="p-k" style={{ marginTop: 20 }}>Loading stores…</p>}
+      {stores?.length === 0 && <p className="p-low" style={{ marginTop: 20 }}>No stores yet. The owner needs to add stores in the admin first.</p>}
       {stores && stores.length > 0 && (
-        <div className="mt-6 space-y-3">
+        <div className="p-rows" style={{ marginTop: 14 }}>
           {stores.map((s) => (
-            <button key={s.id} disabled={busy} onClick={() => start(s)} className={`flex w-full items-center gap-3 rounded-xl border bg-white p-4 text-left transition hover:border-ink/30 disabled:opacity-60 ${chosen === s.id ? "border-primary bg-primary/5" : "border-line"}`}>
-              <span className="font-bold">{s.name}</span>
-              <span className="ml-auto text-sm font-semibold text-primary">{busy && chosen === s.id ? "Setting up…" : "Sell here →"}</span>
+            <button key={s.id} disabled={busy} onClick={() => start(s)} className="p-row">
+              <span className="p-b">{s.name}</span>
+              <span className="p-k">{busy && chosen === s.id ? "Setting up…" : "Sell here"}</span>
             </button>
           ))}
         </div>
       )}
-      {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="p-er" style={{ marginTop: 6 }}>{error}</p>}
     </Shell>
   );
 };
@@ -144,6 +111,7 @@ const PosApp = () => {
   const device = useLiveQuery(getDevice, [], undefined);
   const cashier = useLiveQuery(getCashier, [], undefined);
 
+  useLayoutEffect(() => { document.body.classList.add("pos"); return () => document.body.classList.remove("pos"); }, []);
   useEffect(() => {
     configureServer(supabaseServer);
     startSync();
@@ -192,15 +160,15 @@ const PosApp = () => {
   if (!isCloudConfigured) {
     return (
       <Shell>
-        <h1 className="font-display text-[30px] font-extrabold leading-tight tracking-tight">Almost ready</h1>
-        <p className="mt-2 text-sm text-ink/70">The POS isn't connected to the Toyes Tech cloud database yet. Once it's connected, sign in here to set up this POS.</p>
+        <h1>Almost ready</h1>
+        <p className="p-k" style={{ marginTop: 4 }}>The POS isn't connected to the Toyes Tech cloud database yet. Once it's connected, sign in here to set up this POS.</p>
       </Shell>
     );
   }
-  if (me === undefined || device === undefined || cashier === undefined) return <div className="min-h-[100dvh] bg-stone-100" />;
-  if (!me) return resuming ? <div className="min-h-[100dvh] bg-stone-100" /> : <SignIn />;
+  if (me === undefined || device === undefined || cashier === undefined) return <div className="min-h-[100dvh]" />;
+  if (!me) return resuming ? <div className="min-h-[100dvh]" /> : <SignIn />;
   if (!device) return <ChooseStore role={me.role} storeId={me.store_id} />;
-  if (!cashier) return <div className="min-h-[100dvh] bg-stone-100" />;
+  if (!cashier) return <div className="min-h-[100dvh]" />;
   return <ErrorBoundary where="pos"><PosSell device={device} cashier={cashier} me={me} /></ErrorBoundary>;
 };
 

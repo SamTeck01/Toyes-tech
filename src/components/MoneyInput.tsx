@@ -63,23 +63,26 @@ interface Props {
   showWords?: boolean;
   className?: string;
   id?: string;
+  /** Name for screen readers when there is no visible label. */
+  ariaLabel?: string;
 }
 
 /**
  * Naira amount box: always shows ₦ and thousands commas while typing (1,550,000),
  * in large even digits, with the amount in words underneath so mistakes are easy to spot.
  */
-const MoneyInput = ({ value, onChange, label, size = "md", autoFocus, placeholder = "0", showWords = true, className, id }: Props) => {
+const MoneyInput = ({ value, onChange, label, size = "md", autoFocus, placeholder = "0", showWords = true, className, id, ariaLabel }: Props) => {
   const autoId = useId();
   const inputId = id ?? autoId;
   const n = value ?? 0;
   return (
     <div className={className}>
-      {label && <label htmlFor={inputId} className="mb-1.5 block text-[13px] font-semibold text-ink/80">{label}</label>}
+      {label && <label htmlFor={inputId} className="mb-1.5 block text-sm text-[#66635E]">{label}</label>}
       <div className="relative">
-        <span className={cn("pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-bold text-ink/70", size === "lg" ? "text-xl" : "text-base")}>₦</span>
+        <span className={cn("pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#66635E]", size === "lg" ? "text-xl" : "text-base")}>₦</span>
         <input
           id={inputId}
+          aria-label={label ? undefined : ariaLabel}
           inputMode="numeric"
           enterKeyHint="done"
           autoComplete="off"
@@ -89,12 +92,12 @@ const MoneyInput = ({ value, onChange, label, size = "md", autoFocus, placeholde
           onChange={(e) => { const v = parse(e.target.value); if (v <= MAX_PRICE) onChange(v); }}
           {...selectAllOnFocus}
           className={cn(
-            "w-full rounded-xl border border-line bg-white pl-10 pr-4 text-right font-bold tabular-nums tracking-wide text-ink outline-none transition placeholder:font-semibold placeholder:text-ink/25 focus:border-ink/40 focus:ring-4 focus:ring-ink/5",
-            size === "lg" ? "py-3.5 text-2xl" : "py-2.5 text-lg",
+            "w-full rounded-xl border border-line bg-white !pl-10 !pr-4 text-right font-medium text-ink outline-none transition  focus:border-ink/40 focus:ring-4 focus:ring-ink/5",
+            size === "lg" ? "!h-16 !text-2xl" : "!h-[50px] !text-lg",
           )}
         />
       </div>
-      {showWords && n > 0 && <p className="mt-1.5 text-right text-xs font-medium text-ink/70">{nairaInWords(n)}</p>}
+      {showWords && n > 0 && <p className="mt-1.5 text-right text-sm text-[#66635E]">{nairaInWords(n)}</p>}
     </div>
   );
 };

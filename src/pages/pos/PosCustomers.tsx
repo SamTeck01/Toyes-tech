@@ -17,8 +17,10 @@ const METHODS: Method[] = ["cash", "transfer", "card"];
 const label = (m: Method) => (m === "cash" ? "Cash" : m === "card" ? "Card" : "Transfer");
 
 /** Cashier side of bulk orders: pick a customer (the owner adds them), take the order, record what's paid and what's owed. Needs internet. */
-const PosCustomers = ({ open, onOpenChange, storeId, products, priceOf }: {
+const PosCustomers = ({ open, onOpenChange, storeId, products, priceOf, showFloor }: {
   open: boolean; onOpenChange: (o: boolean) => void; storeId: string; products: LocalProduct[]; priceOf: (id: string) => number;
+  /** Cashiers are told a price is too low, but not what the lowest price is. */
+  showFloor: boolean;
 }) => {
   const [customers, setCustomers] = useState<Customer[] | null>(null);
   const [err, setErr] = useState("");
@@ -92,24 +94,24 @@ const PosCustomers = ({ open, onOpenChange, storeId, products, priceOf }: {
 
   const shown = (customers ?? []).filter((c) => !filter || `${c.name} ${c.phone ?? ""}`.toLowerCase().includes(filter.toLowerCase()));
   const methodPicker = (
-    <div className="grid grid-cols-3 gap-1.5">
-      {METHODS.map((m) => <button key={m} onClick={() => setMethod(m)} className={`rounded-lg py-2 text-sm font-bold ${method === m ? "bg-ink text-white" : "border border-line"}`}>{label(m)}</button>)}
+    <div className="p-seg" role="group" aria-label="Paid by">
+      {METHODS.map((m) => <button key={m} aria-pressed={method === m} onClick={() => setMethod(m)}>{label(m)}</button>)}
     </div>
   );
 
   return (
     <Sheet open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) setCust(null); }}>
-      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+      <SheetContent side="right" className="p-sheet sm:max-w-none">
         {!cust ? (
           <>
             <SheetHeader><SheetTitle>Customers</SheetTitle><SheetDescription>Tap a customer to take a bulk order. Only the owner adds customers.</SheetDescription></SheetHeader>
-            {err ? <p className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{err}</p> : (
+            {err ? <p role="alert" className="p-er" style={{ marginTop: 20 }}>{err}</p> : (
               <>
-                <input placeholder="Search customers" value={filter} onChange={(e) => setFilter(e.target.value)} className="mt-4 w-full rounded-xl border border-line px-4 py-2.5 text-sm outline-none focus:border-ink/40" />
-                {customers === null ? <p className="py-8 text-center text-sm text-ink/70">Loading…</p> : shown.length === 0 ? <p className="py-8 text-center text-sm text-ink/70">No customers yet. Ask the owner to add them in HQ.</p> : (
-                  <ul className="mt-3 divide-y divide-line">
+                <input placeholder="Search customers" aria-label="Search customers" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ marginTop: 18 }} />
+                {customers === null ? <p className="p-none p-k">Loading…</p> : shown.length === 0 ? <p className="p-none p-k">No customers yet. Ask the owner to add them in HQ.</p> : (
+                  <ul className="p-rows" style={{ marginTop: 8 }}>
                     {shown.map((c) => (
-                      <li key={c.id}><button onClick={() => pick(c)} className="w-full py-3 text-left"><p className="font-bold">{c.name}</p>{c.phone && <p className="text-xs text-ink/70">{c.phone}</p>}</button></li>
+                      <li key={c.id}><button onClick={() => pick(c)} className="p-row"><span><span className="p-b">{c.name}</span>{c.phone && <span className="p-k p-sm block">{c.phone}</span>}</span></button></li>
                     ))}
                   </ul>
                 )}
@@ -119,68 +121,72 @@ const PosCustomers = ({ open, onOpenChange, storeId, products, priceOf }: {
         ) : (
           <>
             <SheetHeader>
-              <button onClick={() => setCust(null)} className="flex items-center gap-1 text-sm font-semibold text-ink/70"><ArrowLeft className="h-4 w-4" /> Customers</button>
+              <button onClick={() => setCust(null)} className="p-lk flex items-center gap-1.5 self-start" style={{ marginLeft: -10 }}><ArrowLeft className="h-5 w-5" /> Customers</button>
               <SheetTitle>{cust.name}</SheetTitle>
               <SheetDescription>{cust.phone ?? "Bulk order"}</SheetDescription>
             </SheetHeader>
 
             {orders.length > 0 && (
-              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
-                <p className="text-sm font-bold">Still owing</p>
-                <ul className="mt-2 space-y-2">
-                  {orders.map((o) => (
-                    <li key={o.id} className="flex items-center justify-between gap-2 text-sm">
-                      <span>{o.order_no} · {new Date(o.created_at).toLocaleDateString("en-NG")}<br /><b>{formatPrice(o.total - o.paid)}</b> left of {formatPrice(o.total)}</span>
-                      <button onClick={() => { setPayFor(o); setPayAmt(o.total - o.paid); }} className="rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-white">Add payment</button>
-                    </li>
-                  ))}
+              <section style={{ marginTop: 22 }}>
+                <h3 className="p-b">Their orders</h3>
+                <ul className="p-rows">
+                  {orders.map((o) => {
+                    const left = o.total - o.paid;
+                    return (
+                      <li key={o.id} className="p-row">
+                        <span><span className="p-n">{o.order_no}</span><span className="p-k p-sm block">{new Date(o.created_at).toLocaleDateString("en-NG")}, {formatPrice(o.total)}</span></span>
+                        {left > 0
+                          ? <span className="flex items-center gap-3"><span className="p-low p-n">{formatPrice(left)} left</span><button onClick={() => { setPayFor(o); setPayAmt(left); }} className="p-btn">Pay</button></span>
+                          : <span className="p-st">Paid</span>}
+                      </li>
+                    );
+                  })}
                 </ul>
                 {payFor && (
-                  <div className="mt-3 space-y-2 border-t border-amber-200 pt-3">
+                  <div className="p-box" style={{ marginTop: 10 }}>
                     <MoneyInput label={`Payment for ${payFor.order_no}`} value={payAmt} onChange={setPayAmt} />
                     {methodPicker}
-                    <div className="grid grid-cols-2 gap-2">
-                      <button onClick={pay} disabled={busy || payAmt <= 0 || payAmt > payFor.total - payFor.paid} className="rounded-xl bg-primary py-2.5 text-sm font-bold text-white disabled:opacity-40">Record payment</button>
-                      <button onClick={() => setPayFor(null)} className="rounded-xl border border-line py-2.5 text-sm font-bold">Cancel</button>
+                    <div className="p-two">
+                      <button onClick={() => setPayFor(null)} className="p-btn w">Cancel</button>
+                      <button onClick={pay} disabled={busy || payAmt <= 0 || payAmt > payFor.total - payFor.paid} className="p-btn r">Save payment</button>
                     </div>
                   </div>
                 )}
-              </div>
+              </section>
             )}
 
-            <p className="mt-5 text-sm font-bold">New bulk order</p>
-            <input placeholder="Search product to add" value={q} onChange={(e) => setQ(e.target.value)} className="mt-2 w-full rounded-xl border border-line px-4 py-2.5 text-sm outline-none focus:border-ink/40" />
+            <h3 className="p-b" style={{ margin: "26px 0 10px" }}>New bulk order</h3>
+            <input placeholder="Search product to add" aria-label="Search product to add" value={q} onChange={(e) => setQ(e.target.value)} />
             {matches.length > 0 && (
-              <ul className="mt-1 divide-y divide-line rounded-xl border border-line">
-                {matches.map((p) => <li key={p.id}><button onClick={() => add(p.id)} className="flex w-full justify-between px-3 py-2 text-left text-sm"><span>{p.name}</span><b>{formatPrice(priceOf(p.id))}</b></button></li>)}
+              <ul className="p-rows" style={{ padding: "4px 14px" }}>
+                {matches.map((p) => <li key={p.id}><button onClick={() => add(p.id)} className="p-row"><span>{p.name}</span><span className="p-n">{formatPrice(priceOf(p.id))}</span></button></li>)}
               </ul>
             )}
-            <ul className="mt-3 divide-y divide-line">
+            <ul className="p-rows" style={{ marginTop: 8 }}>
               {lines.map((l, i) => (
-                <li key={l.product_id} className="py-2">
-                  <p className="text-sm font-bold">{l.name}</p>
-                  <div className="mt-1 flex items-center gap-2">
-                    <div className="flex items-center rounded-lg border border-line">
-                      <button aria-label="Decrease" onClick={() => setLines((p) => p.map((x, j) => (j === i ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x)))} className="p-2"><Minus className="h-4 w-4" /></button>
-                      <input aria-label="Quantity" inputMode="numeric" value={l.quantity} onChange={(e) => { const n = Math.max(1, Math.floor(Number(e.target.value.replace(/\D/g, "")) || 1)); setLines((p) => p.map((x, j) => (j === i ? { ...x, quantity: n } : x))); }} className="w-12 text-center text-sm font-bold outline-none" />
-                      <button aria-label="Increase" onClick={() => setLines((p) => p.map((x, j) => (j === i ? { ...x, quantity: x.quantity + 1 } : x)))} className="p-2"><Plus className="h-4 w-4" /></button>
+                <li key={l.product_id} style={{ padding: "12px 0" }}>
+                  <div className="p-l1"><span>{l.name}</span><span className="p-n">{formatPrice(l.unit_price * l.quantity)}</span></div>
+                  <div className="p-l2" style={{ alignItems: "flex-start" }}>
+                    <div className="p-q">
+                      <button aria-label={`One fewer ${l.name}`} onClick={() => setLines((p) => p.map((x, j) => (j === i ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x)))}><Minus /></button>
+                      <input aria-label={`Quantity of ${l.name}`} inputMode="numeric" value={l.quantity} onChange={(e) => { const n = Math.max(1, Math.floor(Number(e.target.value.replace(/\D/g, "")) || 1)); setLines((p) => p.map((x, j) => (j === i ? { ...x, quantity: n } : x))); }} />
+                      <button aria-label={`One more ${l.name}`} onClick={() => setLines((p) => p.map((x, j) => (j === i ? { ...x, quantity: x.quantity + 1 } : x)))}><Plus /></button>
                     </div>
-                    <span className="text-xs text-ink/70">×</span>
-                    <div className="w-32"><MoneyInput value={l.unit_price} onChange={(n) => setLines((p) => p.map((x, j) => (j === i ? { ...x, unit_price: n } : x)))} /></div>
-                    <button aria-label={`Remove ${l.name}`} onClick={() => setLines((p) => p.filter((_, j) => j !== i))} className="ml-auto p-2 text-ink/70 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
+                    <div className="min-w-0 flex-1"><MoneyInput ariaLabel={`Price of one ${l.name}`} showWords={false} value={l.unit_price} onChange={(n) => setLines((p) => p.map((x, j) => (j === i ? { ...x, unit_price: n } : x)))} /></div>
+                    <button aria-label={`Remove ${l.name}`} onClick={() => setLines((p) => p.filter((_, j) => j !== i))} className="p-ib"><Trash2 /></button>
                   </div>
-                  {l.floor > 0 && l.unit_price < l.floor && <p className="mt-1 text-xs font-semibold text-red-700">Too low. Lowest allowed is {formatPrice(l.floor)}.</p>}
+                  {l.floor > 0 && l.unit_price < l.floor && <p role="alert" className="p-er" style={{ marginTop: 6 }}>{showFloor ? `Too low. The lowest is ${formatPrice(l.floor)}.` : "This price is too low. Raise it, or ask your manager."}</p>}
                 </li>
               ))}
             </ul>
             {lines.length > 0 && (
-              <div className="mt-3 space-y-3 rounded-xl bg-stone-50 p-3">
-                <div className="flex justify-between text-sm"><span>Order total</span><b className="text-lg">{formatPrice(total)}</b></div>
+              <div className="p-box" style={{ marginTop: 10 }}>
+                <div className="p-tot"><span>Order total</span><b className="p-n lg">{formatPrice(total)}</b></div>
                 <MoneyInput label="Amount paid now" value={paid} onChange={setPaid} />
                 {methodPicker}
-                <div className="flex justify-between text-sm"><span>Amount left</span><b className={total - paid > 0 ? "text-amber-700" : "text-emerald-700"}>{formatPrice(Math.max(0, total - paid))}</b></div>
-                {paid > total && <p className="text-xs font-semibold text-red-700">Amount paid is more than the order total.</p>}
-                <button onClick={save} disabled={!canSave} className="w-full rounded-xl bg-primary py-3.5 font-bold text-white disabled:opacity-40">{busy ? "Saving…" : "Save bulk order"}</button>
+                <div className="p-tot"><span>Left to pay</span><span className={`p-n ${total - paid > 0 ? "p-low" : "p-st"}`}>{formatPrice(Math.max(0, total - paid))}</span></div>
+                {paid > total && <p role="alert" className="p-er">The amount paid is more than the order total.</p>}
+                <button onClick={save} disabled={!canSave} className="p-btn r full big">{busy ? "Saving…" : "Save bulk order"}</button>
               </div>
             )}
           </>
