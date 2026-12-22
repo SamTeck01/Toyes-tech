@@ -1,0 +1,30 @@
+{
+  "id": "/admin",
+  "name": "Toyes Admin",
+  "short_name": "Toyes Admin",
+  "description": "Sales, stock and staff for Toyes Tech stores.",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F5F4F1",
+  "theme_color": "#E11414",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/pwa-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

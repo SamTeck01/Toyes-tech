@@ -39,8 +39,19 @@ const useHQLook = () =>
     return () => { document.body.classList.remove("hq"); window.dispatchEvent(new Event("toyes-look")); };
   }, []);
 
+/** Installed from HQ, the app opens HQ. Everywhere else it stays the POS app. */
+const useHQApp = () =>
+  useEffect(() => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    if (!link) return;
+    const pos = link.href;
+    link.href = "/admin.webmanifest";
+    return () => { link.href = pos; };
+  }, []);
+
 const HQArea = () => {
   useHQLook();
+  useHQApp();
   return (
   <HQProvider>
     <WebsiteToolsAccess />
