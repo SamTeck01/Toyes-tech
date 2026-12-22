@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useHQ, rpc } from "@/hq/HQContext";
 import { fetchCosts, fetchStock } from "@/hq/data";
 import { readPhotos } from "@/hq/readPhoto";
-import { readReceipt, type Paper } from "@/lib/receiptText";
+import { closest, readReceipt, type Paper } from "@/lib/receiptText";
 import { supabase } from "@/lib/supabase";
 import { Box as BoxIcon, Camera, Edit3, Image, Plus, Receipt, RotateCcw } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
@@ -19,7 +19,7 @@ const DRAFT = "toyes-hq-arrived";
 
 interface Known { id: string; name: string; price: number; last: number; cost: number; qty: number }
 interface Line { key: string; productId: string | null; name: string; text: string; category: string; qty: number; cost: number; price: number; last: number; unsure: boolean; guess?: boolean; read?: string; paid?: number }
-interface Draft { id: string; storeId: string; lines: Line[]; supplier: string; receiptNo: string; printed: number }
+interface Draft { id: string; storeId: string; lines: Line[]; supplier: string; receiptNo: string; printed: number; totalOk?: number }
 
 const blank = (): Line => ({ key: crypto.randomUUID(), productId: null, name: "", text: "", category: "Gadgets", qty: 0, cost: 0, price: 0, last: 0, unsure: false });
 const fresh = (storeId: string): Draft => ({ id: crypto.randomUUID(), storeId, lines: [], supplier: "", receiptNo: "", printed: 0 });
@@ -135,6 +135,8 @@ const StockArrived = () => {
   const gaps = d.lines.reduce((t, l) => t + missing(l), 0);
   const wrong = d.lines.filter(tooHigh).length;
   const doubts = d.lines.filter((l) => l.unsure || l.guess).length;
+  // Off from the paper's total: a line may be missing. Saying it's right holds until the sum changes again.
+  const totalOff = d.printed > 0 && Math.abs(cost - d.printed) >= 1 && d.totalOk !== cost;
   const diff = cost - d.printed;
 
   const save = async () => {
@@ -144,7 +146,7 @@ const StockArrived = () => {
       box?.focus(); box?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
-    if (doubts) {
+    if (doubts || totalOff) {
       const b = page.current?.querySelector<HTMLButtonElement>("[data-doubt]");
       b?.focus(); b?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
@@ -220,13 +222,14 @@ const StockArrived = () => {
             <p className="q-k px-2">Check each item against the paper receipt.</p>
             {d.lines.map((l) => {
               const k = l.productId ? byId.get(l.productId) : undefined;
+              const near = !l.productId && l.name ? closest(l.name, known ?? [], 1, 0.6)[0] : undefined;
               const options = focus === l.key && !l.productId ? suggestions(l) : [];
               return (
                 <Box key={l.key}>
                   {l.text && <p className="q-k mb-2 break-words">Paper says: {l.text}</p>}
                   <button type="button" className="q-own" onClick={() => setPicking(l.key)}>
                     {l.productId ? <BoxIcon /> : <Plus />}
-                    <span className="min-w-0 flex-1"><b>{l.productId ? l.name : "New product"}</b><small>{l.productId ? (k ? `${k.qty} in stock now` : "In your products") : "Already sell it? Pick it"}</small></span>
+                    <span className="min-w-0 flex-1"><b>{l.productId ? l.name : "New product"}</b><small>{l.productId ? (k ? `${k.qty} in stock now` : "In your products") : near ? `Or is it ${near.name}?` : "Already sell it? Pick it"}</small></span>
                     <span className="q-own-go">{l.productId ? "Change" : "Pick"}</span>
                   </button>
                   {!l.productId && (
@@ -266,10 +269,10 @@ const StockArrived = () => {
               <Field label="Receipt number" value={d.receiptNo} onChange={(e) => setD({ ...d, receiptNo: e.target.value })} />
             </div>
             {d.printed > 0 && <KV k="Total on the paper">{formatPrice(d.printed)}</KV>}
-            {d.printed > 0 && <Note good={Math.abs(diff) < 1}>{Math.abs(diff) < 1 ? "Matches the paper." : `${formatPrice(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than the paper.`}</Note>}
+            {d.printed > 0 && <Note good={Math.abs(diff) < 1}>{Math.abs(diff) < 1 ? "Matches the paper." : `${formatPrice(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than the paper.${totalOff ? " An item may be missing or wrong. If it's transport or a discount, that's fine." : ""}`}{totalOff && <span className="mt-2 block"><button type="button" data-doubt className="q-btn" onClick={() => setD({ ...d, totalOk: cost })}>It's fine</button></span>}</Note>}
             {seen && <Note><span role="alert">{seen}</span></Note>}
             {error && <Note><span role="alert">{error}</span></Note>}
-            <button className={`q-btn go w mt-4 ${gaps || wrong || doubts ? "off" : ""}`} onClick={() => void save()} disabled={saving}>{saving ? "Adding" : gaps ? `Fill in ${plural(gaps, "missing box", "missing boxes")}` : wrong ? `Fix ${plural(wrong, "last price")}` : doubts ? `Check ${plural(doubts, "item")} first` : `Add ${plural(items, "item")} to stock`}</button>
+            <button className={`q-btn go w mt-4 ${gaps || wrong || doubts || totalOff ? "off" : ""}`} onClick={() => void save()} disabled={saving}>{saving ? "Adding" : gaps ? `Fill in ${plural(gaps, "missing box", "missing boxes")}` : wrong ? `Fix ${plural(wrong, "last price")}` : doubts ? `Check ${plural(doubts, "item")} first` : totalOff ? "Check the total first" : `Add ${plural(items, "item")} to stock`}</button>
           </Box>
         </div>
       )}

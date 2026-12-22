@@ -34,7 +34,15 @@ const tidy = (s: string) => s
   .replace(/(\d)w+\b/gi, "$1W")
   .replace(/\s+/g, " ").trim();
 
-const words = (s: string) => s.toLowerCase().replace(/(\d)\s+(mah|gb|tb|mb|w|mm|way)\b/g, "$1$2").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+/** Different ways of writing the same thing, in this shop's list and on receipts. Only true equals belong here. */
+const words = (s: string) => s.toLowerCase()
+  .replace(/(\d),(?=\d{3})/g, "$1").replace(/(\d)@ms\b/g, "$1000mah")
+  .replace(/(\d)\s*(?:watts?|wt|w)\b/g, "$1w").replace(/(\d)\s+(mah|gb|tb|mb|mm|way)\b/g, "$1$2")
+  .replace(/\bpower\s+bank/g, "powerbank").replace(/\btype\s*-?\s*c\b/g, "type c").replace(/\bandriod\b/g, "android").replace(/\biph\b/g, "iphone")
+  .replace(/\+/g, " plus ").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+
+/** For near matches, "Powr bnk" should still find "Powerbank". */
+const loose = (s: string) => words(s).flatMap((w) => (w === "powerbank" ? ["power", "bank"] : [w]));
 
 /** How alike two words are, 0 to 1 (edit distance). */
 const alike = (a: string, b: string) => {
@@ -65,24 +73,32 @@ const compare = (a: string[], b: string[]) => {
 };
 
 /** The shop's products most like this name, best first: what to offer when someone picks by hand. */
-export const closest = <T extends { name: string }>(name: string, list: T[], most = 6): T[] => {
-  const a = words(name);
-  return list.map((p) => ({ p, s: overlap(a, words(p.name)) })).filter((x) => x.s >= 0.3).sort((x, y) => y.s - x.s).slice(0, most).map((x) => x.p);
+export const closest = <T extends { name: string }>(name: string, list: T[], most = 6, least = 0.3): T[] => {
+  const a = loose(name);
+  return list.map((p) => ({ p, s: overlap(a, loose(p.name)) })).filter((x) => x.s >= least).sort((x, y) => y.s - x.s).slice(0, most).map((x) => x.p);
 };
 
-export const matchProduct = (name: string, list: Item[]): { item: Item; score: number; tie: boolean } | null => {
-  const a = words(name);
+/**
+ * `exact`: the paper and the shop's list have the same words, and no other product does.
+ * Anything less is only a suggestion, and the person is asked. Real lists hold names as close as
+ * "Flash 4GB" and "Flash 8GB", so a near match must never pass as certain.
+ */
+export const matchProduct = <T extends Item>(name: string, list: T[]): { item: T; score: number; exact: boolean } | null => {
+  const a = words(name), key = [...a].sort().join(" ");
   if (!a.length) return null;
-  let best: Item | null = null, score = 0, tie = false;
-  for (const p of list) {
-    const s = compare(a, words(p.name));
-    if (s > score + 0.001) { best = p; score = s; tie = false; } else if (best && s > 0 && Math.abs(s - score) <= 0.001) tie = true;
+  const same = list.filter((p) => words(p.name).sort().join(" ") === key);
+  if (same.length) {
+    const inOrder = same.find((p) => words(p.name).join(" ") === a.join(" ")); // "5W Itel" and "Itel 5W" can be two products
+    return { item: inOrder ?? same[0], score: 1, exact: !!inOrder && same.length === 1 };
   }
-  return best && score >= 0.78 ? { item: best, score, tie } : null;
+  const b = loose(name);
+  let best: T | null = null, score = 0;
+  for (const p of list) { const s = compare(b, loose(p.name)); if (s > score) { best = p; score = s; } }
+  return best && score >= 0.78 ? { item: best, score, exact: false } : null;
 };
 
 /** One line of goods: its name, how many, and what one cost. */
-const goods = (tokens: string[], numbered: boolean): { name: string; qty: number; cost: number; sure: boolean } | null => {
+const goods = (tokens: string[], numbered: boolean): { name: string; qty: number; cost: number; sure: boolean; proved?: boolean } | null => {
   const t = tokens.filter((x, i) => !(UNIT.test(x) && i > 0));
   // Specks at the paper's edge read as stray letters after the price, and a smudged amount ("g,000") can't be trusted.
   let smudged = false;
@@ -107,13 +123,13 @@ const goods = (tokens: string[], numbered: boolean): { name: string; qty: number
   // Goods cost more naira each than the number bought, so the smaller one is the quantity.
   if (n >= 3 && back[n - 3] > 0 && back[n - 3] * back[n - 2] === back[n - 1]) {
     const [qty, cost] = [back[n - 3], back[n - 2]].sort((x, y) => x - y);
-    return { name: name(n - 3), qty, cost, sure: true };
+    return { name: name(n - 3), qty, cost, sure: true, proved: true };
   }
-  if (n >= 2 && f > 0 && f * back[n - 2] === back[n - 1]) return { name: name(n - 2), qty: f, cost: back[n - 2], sure: true };
+  if (n >= 2 && f > 0 && f * back[n - 2] === back[n - 1]) return { name: name(n - 2), qty: f, cost: back[n - 2], sure: true, proved: true };
   // Cost then amount: the amount says how many, even when dirt on the paper hides the number at the start.
   if (n === 2 && back[0] >= 200 && back[1] % back[0] === 0 && back[1] / back[0] <= 1000) {
     const qty = back[1] / back[0], at = t.slice(0, 3).findIndex((x) => num(x) === qty);
-    if (at >= 0 || f === undefined) return { name: (at >= 0 ? t.slice(at + 1, end) : t.slice(start, end)).join(" "), qty, cost: back[0], sure: at >= 0 };
+    if (at >= 0 || f === undefined) return { name: (at >= 0 ? t.slice(at + 1, end) : t.slice(start, end)).join(" "), qty, cost: back[0], sure: at >= 0, proved: at >= 0 };
   }
   if (n >= 3 && f === undefined) return { name: name(n - 3), qty: back[n - 3], cost: back[n - 2], sure: false };
   if (n >= 2 && f === undefined) {
@@ -160,8 +176,10 @@ export const readReceipt = (paper: Paper[], list: Item[], photo: boolean): ReadR
     const m = matchProduct(g.name, list);
     out.lines.push({
       text: r.raw.replace(/\s+/g, " "), read: g.name, name: m?.item.name ?? g.name, productId: m?.item.id ?? null,
-      qty: g.qty, cost: g.cost, unsure: !r.sure || !g.sure, guess: !!m && (m.score < 0.9 || m.tie),
+      qty: g.qty, cost: g.cost, unsure: photo ? !g.proved : !g.sure, guess: !!m && !m.exact,
     });
   }
+  // Every line adds up to the total on the paper: that proves the numbers too.
+  if (out.total > 0 && out.lines.reduce((t, l) => t + l.qty * l.cost, 0) === out.total && out.lines.every((l) => l.qty && l.cost)) out.lines.forEach((l) => { l.unsure = false; });
   return out;
 };

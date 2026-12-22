@@ -48,9 +48,24 @@ TOTAL N970,000`);
     expect(closest("Flash 128GB", list).map((p) => p.name).slice(0, 2).sort()).toEqual(["Flash 32GB", "Flash 64GB"]);
     expect(closest("Typ C cabl", list)[0].name).toBe("Type C cord");
     expect(closest("Ring light", list)).toEqual([]);
+    expect(closest("Flash 128GB", list, 1, 0.9)).toEqual([]);
   });
   it("keeps the paper's own name, and says when the match is a guess", () => {
     expect(read("6 Powr bnk 20000mah 12,000 72,000").lines[0]).toMatchObject({ read: "Powr bnk 20000mah", name: "Power bank 20000mah", unsure: false, guess: true });
+  });
+  it("is certain only when the name is the same; anything less is a question", () => {
+    const shop = ["5W ITEL", "ITEL 5W", "FLASH 4GB", "FLASH 8GB", "ORAIMO IPH", "ORAIMO IPH CUP", "Oraimo space bud", "Oraimo space bud neo", "Itel power bank 20@ms"].map((name) => ({ id: name, name }));
+    const sure = (n: string) => { const m = matchProduct(n, shop); return m?.exact ? m.item.name : null; };
+    expect(sure("Flash 8GB")).toBe("FLASH 8GB");
+    expect(sure("ITEL Powerbank 20,000 mah")).toBe("Itel power bank 20@ms"); // the same thing, written another way
+    expect(sure("Itel 5 watts")).toBeNull(); // two products fit
+    expect(sure("Flash 16GB")).toBeNull();
+    expect(sure("Oraimo space buds")).toBeNull();
+    expect(sure("Oraimo lPH")).toBeNull();
+  });
+  it("trusts a photo's numbers only when the sums prove them", () => {
+    expect(read("5 Fast charger 20W 3,500\n10 Type C cord 800").lines.map((l) => l.unsure)).toEqual([true, true]);
+    expect(read("5 Fast charger 20W 3,500\n10 Type C cord 800\nTOTAL 25,500").lines.map((l) => l.unsure)).toEqual([false, false]);
   });
   it("matches misspellings but never a different size", () => {
     expect(matchProduct("Typ C cod", list)?.item.name).toBe("Type C cord");
