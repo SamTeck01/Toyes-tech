@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { Camera, Edit3, Image, Plus, Receipt, RotateCcw } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { GROUPS, groupOf } from "@/lib/groups";
+import { SnapCamera } from "@/components/hq/SnapCamera";
 import { Top, Box, Pick, Field, Money, Note, KV, Blocks, Empty, dayMonth, lenCls, plural } from "@/components/hq/ui";
 
 const MAX_PHOTOS = 4;
@@ -39,6 +40,7 @@ const StockArrived = () => {
   const [d, setD] = useState<Draft>(() => readDraft() ?? fresh(""));
   const [known, setKnown] = useState<Known[] | null>(null);
   const [reading, setReading] = useState<number | null>(null);
+  const [camera, setCamera] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const [error, setError] = useState("");
@@ -153,10 +155,6 @@ const StockArrived = () => {
     } catch (err) { setError((err as Error).message); } finally { setSaving(false); }
   };
 
-  const photoInput = (camera: boolean) => (
-    <input type="file" accept="image/*" className="sr-only" multiple={!camera} {...(camera ? { capture: "environment" as const } : {})}
-      onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; void snap(f); }} />
-  );
   const tap = "min-h-[48px] cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#E11414]";
 
   const note = (l: Line, k?: Known) => {
@@ -195,8 +193,8 @@ const StockArrived = () => {
                 <p className="q-k">It fills in the products, how many and the cost. You check them before anything is added.</p>
                 {error && <Note><span role="alert">{error}</span></Note>}
                 <div className="mt-5 grid gap-2 min-[600px]:grid-cols-2">
-                  <label className={`q-btn go ${tap}`}><Camera />Take a photo{photoInput(true)}</label>
-                  <label className={`q-btn q ${tap}`}><Image />Choose photos{photoInput(false)}</label>
+                  <button onClick={() => { setError(""); setCamera(true); }} className={`q-btn go ${tap}`}><Camera />Take a photo</button>
+                  <label className={`q-btn q ${tap}`}><Image />Choose photos<input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; void snap(f); }} /></label>
                   <button onClick={() => { setError(""); setPasting(true); }} className={`q-btn q ${tap}`}><Receipt />Paste a list</button>
                   <button onClick={() => void typeIn()} className={`q-btn q ${tap}`}><Edit3 />Type it in</button>
                 </div>
@@ -261,6 +259,7 @@ const StockArrived = () => {
           </Box>
         </div>
       )}
+      {camera && <SnapCamera title="Snap the receipt" max={MAX_PHOTOS} done="Read it" onClose={() => setCamera(false)} onDone={(f) => { setCamera(false); void snap(f); }} />}
     </div>
   );
 };

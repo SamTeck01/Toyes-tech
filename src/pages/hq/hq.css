@@ -286,3 +286,24 @@ body.hq [role=alertdialog] button:hover { filter: brightness(.96); }
   .q-best .pic { height: auto; min-height: 96px; } .q-best .pic svg { width: 32px; height: 32px; }
 }
 @media (max-width: 899px) { .q-p.li.fold { padding: 6px 16px; } .q-p.li.fold.open { padding-bottom: 16px; } .q-top > a.q-btn.go { flex: 1 0 100%; } }
+
+/* The camera inside the page */
+.q-cam { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: #0B0B0C; color: #fff; height: 100dvh; }
+.q-cam-top { display: flex; align-items: center; gap: 8px; padding: max(8px, env(safe-area-inset-top)) 12px 8px 20px; }
+.q-cam-top h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 500; color: #fff; }
+.q-cam-b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #fff; }
+.q-cam-b[aria-pressed="true"] { background: #fff; color: #111114; }
+.q-cam-b svg { width: 22px; height: 22px; }
+.q-cam-view { position: relative; flex: 1; min-height: 0; }
+.q-cam-view video, .q-cam-view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.q-cam-msg { position: absolute; inset: 0; margin: 0; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; background: #0B0B0C; color: #fff; }
+.q-cam-msg p { max-width: 320px; margin: 0; color: #fff; }
+.q-cam-bar { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 104px; padding: 12px 12px max(12px, env(safe-area-inset-bottom)); }
+.q-cam-bar .q-btn { min-height: 48px; padding-inline: 14px; }
+.q-cam-snap { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: #fff; color: #111114; box-shadow: 0 0 0 4px #0B0B0C, 0 0 0 7px #fff; }
+.q-cam-snap:disabled { opacity: .35; }
+.q-cam-snap:active { transform: scale(.94); }
+.q-cam-snap svg { width: 28px; height: 28px; }
+.q-cam button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.q-cam-bar .q-btn.red { background: #E11414; color: #fff; }
+@media (max-width: 380px) { .q-cam-bar { gap: 6px; } .q-cam-bar .q-btn { padding-inline: 9px; gap: 6px; } }

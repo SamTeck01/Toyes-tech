@@ -11,9 +11,10 @@ import { uploadProductPhoto } from "@/hq/upload";
 import { products as websiteCatalogue } from "@/data/products";
 import { GROUPS, groupOf } from "@/lib/groups";
 import { PageHeader, Pill, EmptyState, btn, field } from "@/components/hq/skin";
-import { ChevronDown, Image as ImageIcon, Plus, Search, Tag, Trash2 } from "@/components/icons";
+import { Camera, ChevronDown, Image as ImageIcon, Plus, Search, Tag, Trash2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import ImportProducts from "@/components/hq/ImportProducts";
+import { SnapCamera } from "@/components/hq/SnapCamera";
 import { confirmAction } from "@/components/Confirm";
 import { Field, Money, Note, Panel, Pick } from "@/components/hq/ui";
 
@@ -118,6 +119,7 @@ const Products = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list]);
 
+  const [camera, setCamera] = useState(false);
   const onPhoto = async (file?: File) => {
     if (!file || !form) return;
     setUploading(true);
@@ -270,9 +272,10 @@ const Products = () => {
             {form.last > 0 && form.cost > form.last && <Note>The last price is below the cost, so a sale at the last price loses money.</Note>}
 
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => void onPhoto(e.target.files?.[0])} />
-            <div className="flex items-center gap-3" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void onPhoto(e.dataTransfer.files?.[0]); }}>
+            <div className="flex flex-wrap items-center gap-2" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void onPhoto(e.dataTransfer.files?.[0]); }}>
               {realPhoto(form.image) && <img src={realPhoto(form.image)!} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />}
-              <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className="q-btn q flex-1">{uploading ? "Uploading photo…" : realPhoto(form.image) ? "Change photo" : "Add a photo"}</button>
+              <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className="q-btn q flex-1"><ImageIcon />{uploading ? "Uploading photo…" : "Choose photo"}</button>
+              {!uploading && <button type="button" onClick={() => setCamera(true)} className="q-btn q flex-1"><Camera />Take photo</button>}
               {realPhoto(form.image) && <button type="button" onClick={() => setForm({ ...form, image: "" })} className="q-btn q bad"><Trash2 />Remove</button>}
             </div>
 
@@ -285,6 +288,7 @@ const Products = () => {
               </div>
             )}
             <button disabled={saving || uploading} className="q-btn go w">{saving ? "Saving…" : form.id ? "Save changes" : "Add product"}</button>
+            {camera && <SnapCamera title="Product photo" done="Use photo" onClose={() => setCamera(false)} onDone={(f) => { setCamera(false); void onPhoto(f[0]); }} />}
             {form.id && form.store_id && <button type="button" onClick={removeFromStore} disabled={saving} className="q-btn q bad w">Remove from this store</button>}
           </form>
         )}
