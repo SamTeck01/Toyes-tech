@@ -14,8 +14,8 @@ export const STORE = {
 
 /** Stores customers can pick up from. PLACEHOLDER addresses. */
 export const PICKUP_LOCATIONS = [
-  { id: "campus", name: "Campus store", address: "Main campus, beside the Student Union building", hours: "Mon–Sat, 9am–7pm" },
-  { id: "branch-1", name: "City branch", address: "Add your branch address here", hours: "Mon–Sat, 9am–6pm" },
+  { id: "campus", name: "Campus store", address: "Main campus, beside the Student Union building", hours: "Mon to Sat, 9am to 7pm" },
+  // Add the other branches here once you have their real addresses. Shoppers see this list at checkout.
 ];
 
 /** Delivery fees in naira by zone. PLACEHOLDER prices. */

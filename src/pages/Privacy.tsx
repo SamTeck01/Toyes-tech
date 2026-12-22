@@ -1,23 +1,16 @@
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
+import Page from "@/components/web/Page";
 
-const Privacy = () => {
-  return (
-    <div className="min-h-screen bg-white">
-      <Navbar />
-      <main className="container py-32 max-w-2xl">
-        <h1 className="text-4xl font-bold tracking-tight mb-8">Privacy Policy</h1>
-        <div className="prose prose-sm text-black/60 space-y-6">
-          <p>Your privacy is paramount at Toyes Tech. This policy describes how we collect and use your data.</p>
-          <h2 className="text-lg font-bold text-black mt-8">Data Collection</h2>
-          <p>We collect only the necessary information to process your orders and provide a premium shopping experience. This includes contact details and shipping addresses.</p>
-          <h2 className="text-lg font-bold text-black mt-8">Secure Payment</h2>
-          <p>We do not store credit card information. All transactions are handled by Paystack using industry-standard encryption protocols.</p>
-        </div>
-      </main>
-      <Footer />
+const Privacy = () => (
+  <Page title="Privacy | Toyes Tech">
+    <div className="s-tl"><h1>Privacy</h1></div>
+    <div className="s-text">
+      <p>Your privacy matters at Toyes Tech. This page says how we collect and use your data.</p>
+      <h2>What we collect</h2>
+      <p>Only what we need to process your orders: your contact details and delivery address.</p>
+      <h2>Payment</h2>
+      <p>We do not store card details. Paystack handles every payment, encrypted.</p>
     </div>
-  );
-};
+  </Page>
+);
 
 export default Privacy;

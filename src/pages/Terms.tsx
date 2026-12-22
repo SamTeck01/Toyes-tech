@@ -1,22 +1,31 @@
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
+import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
+import Page from "@/components/web/Page";
+import { days } from "@/components/web/parts";
+import { DELIVERY_ZONES, FREE_DELIVERY_THRESHOLD } from "@/config/store";
+import { formatPrice } from "@/lib/format";
 
 const Terms = () => {
+  const { hash } = useLocation();
+  useEffect(() => { if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "instant" as ScrollBehavior }); }, [hash]);
   return (
-    <div className="min-h-screen bg-white">
-      <Navbar />
-      <main className="container py-32 max-w-2xl">
-        <h1 className="text-4xl font-bold tracking-tight mb-8">Terms of Service</h1>
-        <div className="prose prose-sm text-black/60 space-y-6">
-          <p>Welcome to Toyes Tech. By accessing our website, you agree to these terms.</p>
-          <h2 className="text-lg font-bold text-black mt-8">Purchase Agreement</h2>
-          <p>All tech gadgets sold at Toyes Tech are verified for quality. New items carry manufacturer warranties, while UK Used and certified Used items carry a limited 6-month Toyes Tech certification warranty.</p>
-          <h2 className="text-lg font-bold text-black mt-8">Shipping & Delivery</h2>
-          <p>We provide global shipping. Specific transit times vary based on location and selection class.</p>
+    <Page title="Terms, delivery and returns | Toyes Tech">
+      <div className="s-tl"><h1>Terms, delivery and returns</h1></div>
+      <div className="s-text">
+        <p>By using this website, you agree to these terms.</p>
+        <h2>What you buy</h2>
+        <p>We check every gadget we sell. New items carry the manufacturer's warranty. UK-used and used items carry a limited 6-month Toyes Tech warranty.</p>
+        <h2 id="delivery">Delivery</h2>
+        <p>We deliver to every state in Nigeria. Delivery is free from {formatPrice(FREE_DELIVERY_THRESHOLD)}.</p>
+        <div style={{ maxWidth: 560, marginTop: 14 }}>
+          {([["local", "Lagos"], ["near", "Ogun, Oyo, Osun, Ondo, Ekiti, Kwara, Edo"], ["far", "Every other state"]] as const).map(([z, name]) => (
+            <div key={z} className="s-kv item"><span>{name}<small>{days(DELIVERY_ZONES[z].eta)}</small></span><span>{formatPrice(DELIVERY_ZONES[z].fee)}</span></div>
+          ))}
         </div>
-      </main>
-      <Footer />
-    </div>
+        <h2 id="returns">Returns</h2>
+        <p>You have 7 days from delivery to return an item that isn't right. Contact us with your order number and we'll arrange a replacement or refund.</p>
+      </div>
+    </Page>
   );
 };
 

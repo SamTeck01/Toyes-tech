@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { toast } from "sonner";
 import { formatPrice } from "@/lib/format";
 
 export type OrderStatus = "packing" | "transporting" | "reached" | "completed";
@@ -56,11 +55,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [orders]);
 
   const simulateEmail = (email: string, subject: string, body: string) => {
-    // Premium toast for email simulation
-    toast.info(`Email Sent to ${email}`, {
-      description: subject,
-      duration: 5000,
-    });
+    // No email service is connected yet, so nothing is sent and shoppers are not told otherwise.
     console.log(`[Email Mock] To: ${email} | Subject: ${subject}\nBody: ${body}`);
   };
 
