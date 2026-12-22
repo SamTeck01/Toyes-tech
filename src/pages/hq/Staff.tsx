@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { useHQ, staffAdmin, type Role } from "@/hq/HQContext";
 import { fetchSales, startOfDay, type SaleRow } from "@/hq/data";
 import { supabase } from "@/lib/supabase";
+import { Plus } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import StaffForm, { type StaffPerson } from "@/components/hq/StaffForm";
 import { Top, Box, Row, Blocks, Failed, Empty, plural, shortStore } from "@/components/hq/ui";
@@ -60,7 +61,7 @@ const Staff = () => {
   return (
     <>
       <Helmet><title>Staff | Toyes Tech HQ</title></Helmet>
-      <Top title="Staff" sub="Last 7 days" asOf={updated}><button onClick={() => setAdding(true)} disabled={!stores.length} className="q-btn go">Add staff</button></Top>
+      <Top title="Staff" sub="Last 7 days" asOf={updated}><button onClick={() => setAdding(true)} disabled={!stores.length} className="q-btn go"><Plus />Add staff</button></Top>
       <div className="q-g">
         <Box s={16} m={24} className="li">
           {list === null || (sales === null && !failed.sales) ? (failed.list ? <Failed what="Staff" retry={() => void load()} /> : <Blocks rows={6} />) : working.length === 0 ? <Empty title="No staff yet.">Add a cashier so they can sign in to the POS.</Empty> : (

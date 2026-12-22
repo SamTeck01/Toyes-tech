@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
-import { Search, Plus, Minus, Trash2, X, Menu, ChevronDown, Image as Photo } from "@/components/icons";
+import { ArrowLeft, ChevronDown, Clock, CreditCard, Cash, Image as Photo, Info, LogOut, Menu, Minus, Pause, Plus, Receipt, RotateCcw, Search, Smartphone, Trash2, User, Users, X } from "@/components/icons";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { localDb, getMeta, setMeta, type LocalSale, type LocalStaff, type SaleLine, type PaymentMethod } from "@/pos/localdb";
@@ -245,7 +245,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
       <div className="hd">
         <h2>Current sale{itemCount > 0 && <span className="p-k p-n"> ({itemCount})</span>}</h2>
         {lines.length > 0 && <button onClick={async () => { if (await confirmAction({ title: "Clear this sale?", body: "All items in the current sale will be removed.", confirm: "Clear sale", danger: true })) reset(); }} className="p-lk bad">Clear</button>}
-        <button onClick={() => setHeldOpen(true)} className="p-lk">Held{held.length > 0 && ` (${held.length})`}</button>
+        <button onClick={() => setHeldOpen(true)} className="p-btn p-hold"><Clock />Held ({held.length})</button>
       </div>
       <div className="ls">
         {lines.length === 0 ? (
@@ -286,16 +286,16 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
             <input placeholder="Phone" aria-label="Customer phone" inputMode="tel" value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} />
           </div>
         ) : (
-          <div className="flex justify-between" style={{ margin: "-6px -10px -8px" }}>
-            <button onClick={() => setExtrasOpen(true)} className="p-lk">{customer.name || "Add customer"}</button>
-            <button onClick={holdSale} title="Put this sale on hold and serve the next customer" className="p-lk">Hold sale</button>
+          <div className="p-two">
+            <button onClick={() => setExtrasOpen(true)} className="p-btn p-hold"><User />{customer.name || "Add customer"}</button>
+            <button onClick={holdSale} title="Put this sale on hold and serve the next customer" className="p-btn p-hold"><Pause />Hold sale</button>
           </div>
         ))}
         <div className="p-tot"><span className="p-k">Total</span><b className="p-n">{formatPrice(total)}</b></div>
         <div className="p-pay">
           {(["cash", "card", "transfer"] as const).map((m) => (
             <button key={m} onClick={() => { setMethod(m); setPayOpen(true); }} disabled={!lines.length} className={`p-btn big ${m === "cash" ? "r" : "go"}`}>
-              {m === "cash" ? "Cash" : m === "card" ? "Card" : "Transfer"}
+              {m === "cash" ? <Cash /> : m === "card" ? <CreditCard /> : <Smartphone />}{m === "cash" ? "Cash" : m === "card" ? "Card" : "Transfer"}
               {m === "cash" && <span className="p-key hidden lg:inline">F9</span>}
             </button>
           ))}
@@ -312,7 +312,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
         <div className="st hidden sm:block"><b>{device.store_name}</b><span className="p-k p-sm">POS {device.device_code}, <Clock24 /></span></div>
         <div className="rt">
           <StatusPill onReauth={() => { setReauthPw(""); setReauthErr(""); setReauthOpen(true); }} />
-          {!isCashier && <Link to="/admin" className="p-btn w hidden sm:inline-flex" style={{ minHeight: 44 }}>Back to HQ</Link>}
+          {!isCashier && <Link to="/admin" className="p-btn w hidden sm:inline-flex" style={{ minHeight: 44 }}><ArrowLeft />Back to HQ</Link>}
           <button onClick={() => setMenuOpen(true)} aria-label={`Menu, ${cashier.full_name}`} className="p-btn w" style={{ minHeight: 44, padding: "0 13px" }}>
             <span className="hidden max-w-[160px] truncate sm:inline">{cashier.full_name}</span><Menu />
           </button>
@@ -572,15 +572,15 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="right" className="p-sheet sm:max-w-none">
           <SheetHeader><SheetTitle>{cashier.full_name}</SheetTitle><SheetDescription>{device.store_name}, POS {device.device_code}. Signed in as {me.username}.</SheetDescription></SheetHeader>
-          <div className="p-rows mt-5">
+          <div className="p-menu mt-5">
             {[
-              { label: isCashier ? "Today's sales" : "Sales by day", on: () => { setHistDay(ymd(new Date())); setHistoryOpen(true); } },
-              { label: "Customers and bulk orders", on: () => setCustomersOpen(true) },
-              { label: "Sync now", on: () => { void syncNow(); void checkForUpdate(); } },
-              { label: "How to sell (print the sheet)", on: () => { window.open("/how-to-sell.html", "_blank"); } },
-              ...(!isCashier ? [{ label: "Back to HQ", on: () => { window.location.href = "/admin"; } }] : []),
-              { label: "Sign out, or switch person", on: async () => { if (await confirmAction({ title: "Sign out of this POS?", body: "The next person signs in with their own username and password.", confirm: "Sign out" })) signOutTill().catch((e) => toast.error((e as Error).message)); } },
-            ].map((x) => <button key={x.label} onClick={() => { setMenuOpen(false); x.on(); }} className="p-row">{x.label}</button>)}
+              { icon: Receipt, label: isCashier ? "Today's sales" : "Sales by day", sub: isCashier ? "What you sold today" : "Receipts for any day", on: () => { setHistDay(ymd(new Date())); setHistoryOpen(true); } },
+              { icon: Users, label: "Customers", sub: "Bulk orders and payments", on: () => setCustomersOpen(true) },
+              { icon: RotateCcw, label: "Sync now", sub: "Send sales, get new prices", on: () => { void syncNow(); void checkForUpdate(); } },
+              { icon: Info, label: "How to sell", sub: "Open the guide sheet", on: () => { window.open("/how-to-sell.html", "_blank"); } },
+              ...(!isCashier ? [{ icon: ArrowLeft, label: "Back to HQ", sub: "Reports, stock and staff", on: () => { window.location.href = "/admin"; } }] : []),
+              { icon: LogOut, label: "Sign out", sub: "Or switch person", on: async () => { if (await confirmAction({ title: "Sign out of this POS?", body: "The next person signs in with their own username and password.", confirm: "Sign out" })) signOutTill().catch((e) => toast.error((e as Error).message)); } },
+            ].map((x) => <button key={x.label} onClick={() => { setMenuOpen(false); x.on(); }} ><i><x.icon /></i><span><b>{x.label}</b><small>{x.sub}</small></span></button>)}
           </div>
           <p className="p-k p-sm mt-6 hidden lg:block">Keys: F2 search, F4 quick sale, F9 cash</p>
         </SheetContent>

@@ -3,7 +3,17 @@ import { forwardRef } from "react";
 import type { SVGProps } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  Alert02Icon,
+  Calendar03Icon,
+  Money03Icon,
+  Download01Icon,
+  PrinterIcon,
   AlertCircleIcon,
+  Invoice01Icon,
+  WhatsappIcon,
+  WifiDisconnected01Icon,
+  PauseIcon,
+  UserAccountIcon,
   ArrowDown01Icon,
   ArrowDownRight01Icon,
   ArrowLeft01Icon,
@@ -16,6 +26,7 @@ import {
   Camera01Icon,
   Cancel01Icon,
   CancelCircleIcon,
+  ChartDecreaseIcon,
   ChartIncreaseIcon,
   CheckmarkCircle02Icon,
   CircleIcon,
@@ -87,6 +98,16 @@ function make(icon: IconData, name: string) {
   return C;
 }
 
+export const AlertTriangle = make(Alert02Icon, "AlertTriangle");
+export const Cash = make(Money03Icon, "Cash");
+export const Calendar = make(Calendar03Icon, "Calendar");
+export const Download = make(Download01Icon, "Download");
+export const Printer = make(PrinterIcon, "Printer");
+export const Receipt = make(Invoice01Icon, "Receipt");
+export const Whatsapp = make(WhatsappIcon, "Whatsapp");
+export const Offline = make(WifiDisconnected01Icon, "Offline");
+export const Pause = make(PauseIcon, "Pause");
+export const UserCard = make(UserAccountIcon, "UserCard");
 export const AlertCircle = make(AlertCircleIcon, "AlertCircle");
 export const ArrowDownRight = make(ArrowDownRight01Icon, "ArrowDownRight");
 export const ArrowLeft = make(ArrowLeft02Icon, "ArrowLeft");
@@ -147,6 +168,7 @@ export const Smartphone = make(SmartphoneIcon, "Smartphone");
 export const Star = make(StarIcon, "Star");
 export const Tag = make(Tag01Icon, "Tag");
 export const Trash2 = make(Delete02Icon, "Trash2");
+export const TrendingDown = make(ChartDecreaseIcon, "TrendingDown");
 export const TrendingUp = make(ChartIncreaseIcon, "TrendingUp");
 export const Truck = make(DeliveryTruck01Icon, "Truck");
 export const Twitter = make(NewTwitterIcon, "Twitter");

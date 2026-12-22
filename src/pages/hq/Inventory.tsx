@@ -4,6 +4,7 @@ import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
 import { useHQ, rpc } from "@/hq/HQContext";
 import { fetchCosts, fetchStock, type StockRow } from "@/hq/data";
+import { Package, Plus } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { groupOf, groupsIn } from "@/lib/groups";
 import { Top, Box, Row, Pick, Panel, Seg, Field, Money, Note, Status, StockStatus, Blocks, Failed, Empty, Ic, plural, shortStore } from "@/components/hq/ui";
@@ -144,10 +145,10 @@ const Inventory = () => {
   return (
     <>
       <Helmet><title>Stock | Toyes Tech HQ</title></Helmet>
-      <Top title="Stock" sub={[mine.length === 1 && storeName, rows && plural(rows.length, "product")].filter(Boolean).join(", ")} asOf={updated}>
+      <Top title="Inventory" sub={[mine.length === 1 && storeName, rows && plural(rows.length, "product")].filter(Boolean).join(", ")} asOf={updated}>
         {mine.length > 1 && <Pick bare label="Store" value={storeId} onChange={(store) => go({ store })} options={mine.map((s) => ({ value: s.id, label: s.name }))} />}
-        <Link to="/admin/products?new=1" className="q-btn q-lap">Add a product</Link>
-        <button className="q-btn go" onClick={() => navigate(`/admin/inventory/arrived?store=${storeId}`)} disabled={!storeId}>Stock arrived</button>
+        <Link to="/admin/products?new=1" className="q-btn q-lap"><Plus />Add a product</Link>
+        <button className="q-btn go" onClick={() => navigate(`/admin/inventory/arrived?store=${storeId}`)} disabled={!storeId}><Package />Stock arrived</button>
       </Top>
       <div className="q-g">
         <Box className="li">
@@ -174,7 +175,7 @@ const Inventory = () => {
             </>
           )}
         </Box>
-        <div className="q-ph"><Link to="/admin/products?new=1" className="q-btn w">Add a product</Link></div>
+        <div className="q-ph"><Link to="/admin/products?new=1" className="q-btn w"><Plus />Add a product</Link></div>
       </div>
       {row && <ProductPanel key={row.at + row.id} row={row} cost={costs.get(row.id) ?? null} storeName={storeName} onClose={() => setPicked("")} onSaved={() => void load()} />}
     </>

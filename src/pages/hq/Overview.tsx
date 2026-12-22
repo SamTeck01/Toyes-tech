@@ -5,6 +5,7 @@ import { useHQ } from "@/hq/HQContext";
 import { fetchSales, fetchStaffNames, fetchStock, takings, startOfDay, saleTitle, ymd, type SaleRow, type StockRow } from "@/hq/data";
 import { supabase } from "@/lib/supabase";
 import { realPhoto } from "@/lib/realPhoto";
+import { CreditCard, Package, Receipt, Tag, TrendingUp, UserCard } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { Top, Box, Row, Pick, Bars, Blocks, Failed, Empty, Ic, PAY, clock, dayMonth, first, lenCls, plural, shortStore, span, type Bar } from "@/components/hq/ui";
 
@@ -113,9 +114,18 @@ const Overview = () => {
       <Helmet><title>Home | Toyes Tech HQ</title></Helmet>
       <Top title={new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} asOf={updated}>
         {isOwner && stores.length > 1 && <Pick bare label="Store" value={storeId || "all"} onChange={(v) => setStoreId(v === "all" ? "" : v)} options={[{ value: "all", label: "All stores" }, ...stores.map((s) => ({ value: s.id, label: s.name }))]} />}
-        <Link to="/admin/products?new=1" className="q-btn q-lap">Add a product</Link>
-        <Link to="/admin/inventory/arrived" className="q-btn go q-lap">Stock arrived</Link>
       </Top>
+
+      <nav aria-label="What do you want to do?" className="q-home">
+        {([
+          ["/pos", CreditCard, "Open POS", "Sell to a customer"],
+          ["/admin/inventory/arrived", Package, "Stock arrived", "Add new deliveries"],
+          ["/admin/products?new=1", Tag, "Add a product", "Photo, price and stock"],
+          ["/admin/sales", Receipt, "Today's sales", "Receipts and refunds"],
+          ["/admin/reports", TrendingUp, "Reports", "Any day, week or month"],
+          ["/admin/customers", UserCard, "Who owes you", "Bulk orders and debts"],
+        ] as const).map(([to, I, a, b]) => <Link key={to} to={to}><i><I /></i><span><b>{a}</b><small>{b}</small></span></Link>)}
+      </nav>
 
       {isOwner && stores.length === 0 && <Box className="mt-4"><h2>Set up your stores</h2><p className="q-k">Add a store, then its stock and staff. Then sign in on each store's laptop at /pos.</p><Link to="/admin/stores" className="q-btn go mt-4">Add your first store</Link></Box>}
 
@@ -132,7 +142,6 @@ const Overview = () => {
               </div>
             </>
           )}
-          <div className="q-ph fx"><Link to="/admin/products?new=1" className="q-btn">Add a product</Link><Link to="/admin/inventory/arrived" className="q-btn go">Stock arrived</Link></div>
         </Box>
 
         <Box s={14} m={12} o={3}>

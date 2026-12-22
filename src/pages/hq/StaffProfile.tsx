@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { useHQ } from "@/hq/HQContext";
 import { supabase } from "@/lib/supabase";
+import { Edit3 } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { saleItems, paidBy, ymd } from "@/hq/data";
 import StaffForm, { canEditStaff, type StaffPerson } from "@/components/hq/StaffForm";
@@ -90,7 +91,7 @@ const StaffProfile = () => {
       <Helmet><title>{person?.full_name ?? "Staff"} | Toyes Tech HQ</title></Helmet>
       <Top title={person?.full_name ?? "\u00a0"} back="/admin/staff" asOf={updated} sub={person && `${job[person.role]}${!person.active ? ", no longer working here" : ""}`}>
         <Pick bare label="Period" value={period} onChange={(v) => setPeriod(v as Period)} options={PERIODS} />
-        {person && canEditStaff(person, isOwner) && <button className="q-btn" onClick={() => setEditing(true)}>Edit</button>}
+        {person && canEditStaff(person, isOwner) && <button className="q-btn" onClick={() => setEditing(true)}><Edit3 />Edit</button>}
       </Top>
       <div className="q-g">
         <div className="q-col" style={{ "--s": 9, "--m": 24 } as React.CSSProperties}>

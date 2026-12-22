@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { printReceipt } from "@/lib/printReceipt";
 import { useHQ, rpc } from "@/hq/HQContext";
 import { fetchSales, fetchStaffNames, startOfDay, asReceipt, takings, saleItems, paidBy, ymd, type SaleRow } from "@/hq/data";
+import { Calendar, Download, Printer, RotateCcw } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import PosReceipt from "@/pages/pos/PosReceipt";
 import { Top, Box, Row, KV, Pick, Panel, Field, Blocks, Failed, Empty, Ic, clock, dayMonth, first, lenCls, plural, shortStore } from "@/components/hq/ui";
@@ -128,7 +129,7 @@ const HQSales = () => {
             <div className="q-acts"><button type="button" className="q-btn" onClick={() => setAsking("")}>Keep sale</button><button className="q-btn go" disabled={busy || !reason.trim()}>{busy ? "Refunding" : "Yes, refund"}</button></div>
           </form>
         ) : (
-          <div className="q-acts"><button className="q-btn q" onClick={() => printReceipt()}>Print</button>{canManage && !gone && <button className="q-btn q bad" onClick={() => { setAsking(s.id); setReason(""); }}>Refund</button>}</div>
+          <div className="q-acts"><button className="q-btn q" onClick={() => printReceipt()}><Printer />Print</button>{canManage && !gone && <button className="q-btn q bad" onClick={() => { setAsking(s.id); setReason(""); }}><RotateCcw />Refund</button>}</div>
         )}
         <div className="print-area hidden"><PosReceipt sale={asReceipt(s, storeName(s.store_id), names.get(s.cashier_id) ?? "")} store={stores.find((x) => x.id === s.store_id)} /></div>
       </>
@@ -144,7 +145,7 @@ const HQSales = () => {
       <KV k="Refunds">{refunds.length ? `${refunds.length}, ${formatPrice(total(refunds))}` : "None"}</KV>
       {unlisted.length > 0 && <details className="border-t border-[#ECEAE6]"><summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3"><span className="q-k">Sold but not in your products</span><span>{plural(unlisted.length, "item")}</span></summary>
         {unlisted.slice(0, 30).map((u) => <KV key={u.key} item k={<>{u.quantity > 1 && `${u.quantity} × `}{u.name || "Unlisted item"}<small>{shortStore(storeName(u.sale.store_id))}, {when(u.sale)}</small></>}>{formatPrice(u.unit_price * u.quantity)}</KV>)}</details>}
-      <button className="q-btn q w mt-3" onClick={exportCsv} disabled={!all.length}>Download for Excel</button>
+      <button className="q-btn q w mt-3" onClick={exportCsv} disabled={!all.length}><Download />Download for Excel</button>
     </Box>
   );
   const phonePage = !!saleId; // on a phone, a tapped sale opens as its own page
@@ -161,7 +162,7 @@ const HQSales = () => {
       <div className={phonePage ? "q-lap" : ""}>
         <Top title="Sales" sub={title} asOf={updated}>
           {isOwner && stores.length > 1 && <Pick bare label="Store" value={storeId || "all"} onChange={(v) => setStoreId(v === "all" ? "" : v)} options={[{ value: "all", label: "All stores" }, ...stores.map((s) => ({ value: s.id, label: s.name }))]} />}
-          <button className="q-btn q-lap" onClick={() => setChoosing(true)}>Other days</button>
+          <button className="q-btn q-lap" onClick={() => setChoosing(true)}><Calendar />Other days</button>
         </Top>
         <div className="q-g">
           <Box s={16} m={24} o={1} className="self-start">
@@ -187,7 +188,7 @@ const HQSales = () => {
                 {list.length > limit && <button className="q-btn q w mt-3" onClick={() => setLimit(limit + PAGE)}>Show more, {list.length - limit} left</button>}
               </>
             )}
-            <div className="q-ph fx"><button className="q-btn" onClick={() => setChoosing(true)}>See other days</button></div>
+            <div className="q-ph fx"><button className="q-btn" onClick={() => setChoosing(true)}><Calendar />See other days</button></div>
           </Box>
           {/* Two copies would print twice, so the phone page and this column never show together. */}
           {all.length > 0 && <div className="q-col" style={{ "--s": 8, "--m": 24, "--o": 2 } as React.CSSProperties}>{shown && <Box className="li pad q-lap">{receipt(shown)}</Box>}{summary(3)}</div>}

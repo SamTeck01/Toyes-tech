@@ -11,7 +11,7 @@ import { uploadProductPhoto } from "@/hq/upload";
 import { products as websiteCatalogue } from "@/data/products";
 import { GROUPS, groupOf } from "@/lib/groups";
 import { PageHeader, Pill, EmptyState, btn, field } from "@/components/hq/skin";
-import { Plus, Search, Image as ImageIcon, Tag, ChevronDown } from "@/components/icons";
+import { ChevronDown, Image as ImageIcon, Plus, Search, Tag, Trash2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import ImportProducts from "@/components/hq/ImportProducts";
 import { confirmAction } from "@/components/Confirm";
@@ -273,7 +273,7 @@ const Products = () => {
             <div className="flex items-center gap-3" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void onPhoto(e.dataTransfer.files?.[0]); }}>
               {realPhoto(form.image) && <img src={realPhoto(form.image)!} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />}
               <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className="q-btn q flex-1">{uploading ? "Uploading photo…" : realPhoto(form.image) ? "Change photo" : "Add a photo"}</button>
-              {realPhoto(form.image) && <button type="button" onClick={() => setForm({ ...form, image: "" })} className="q-btn q bad">Remove</button>}
+              {realPhoto(form.image) && <button type="button" onClick={() => setForm({ ...form, image: "" })} className="q-btn q bad"><Trash2 />Remove</button>}
             </div>
 
             <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-[44px] w-full items-center justify-between font-medium">Brand and barcode <ChevronDown className={cn("h-4 w-4 transition", more && "rotate-180")} /></button>

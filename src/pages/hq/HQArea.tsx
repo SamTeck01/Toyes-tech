@@ -52,8 +52,7 @@ const HQArea = () => {
         <Route index element={<Overview />} />
         <Route path="sales" element={<HQSales />} />
         <Route path="reports" element={<Reports />} />
-        <Route path="reports/busy" element={<Reports view="busy" />} />
-        <Route path="reports/days" element={<Reports view="days" />} />
+        <Route path="reports/*" element={<Navigate to="/admin/reports" replace />} />
         <Route path="inventory" element={<Inventory />} />
         <Route path="inventory/arrived" element={<StockArrived />} />
         <Route path="staff" element={<Staff />} />

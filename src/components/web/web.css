@@ -4,7 +4,7 @@ body.web { --s-ink: #111114; --s-mut: #66635E; --s-line: #E9E6E1; --s-soft: #F5F
 body.web h1, body.web h2, body.web h3 { font-family: inherit; font-weight: 400; }
 body.web b { font-weight: 500; }
 body.web :focus-visible { outline: 2px solid var(--s-red); outline-offset: 2px; }
-.s-ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.s-ic { width: 22px; height: 22px; flex: none; }
 .s-w { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
 .s-main { min-height: 60vh; animation: s-up .22s var(--s-e); }
 @keyframes s-up { from { opacity: 0; } }

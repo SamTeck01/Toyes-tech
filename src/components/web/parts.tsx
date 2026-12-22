@@ -1,31 +1,12 @@
 import { Link } from "react-router-dom";
 import type { Product } from "@/data/products";
 import { formatPrice } from "@/lib/format";
+import { Check, ChevronDown, ChevronRight, Heart, Menu, Minus, Package, Plus, Search, Share2, ShieldCheck, ShoppingBag, Star, Truck, User, Whatsapp, X } from "@/components/icons";
 import { DELIVERY_ZONES, FREE_DELIVERY_THRESHOLD } from "@/config/store";
 
-const ICONS = {
-  find: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20",
-  bag: "M5 8h14l1 12H4zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5",
-  menu: "M4 7h16M4 12h16M4 17h16",
-  x: "M6 6l12 12M18 6 6 18",
-  right: "m9 6 6 6-6 6",
-  down: "m6 9 6 6 6-6",
-  plus: "M12 5v14M5 12h14",
-  minus: "M5 12h14",
-  truck: "M3 6h11v10H3zM14 9.5h4l3 3.5v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
-  shield: "M12 3.5 5 6v6c0 4 3 7 7 8.5 4-1.5 7-4.5 7-8.5V6zM9 12l2 2 4-4",
-  box: "m12 3.5 8 4.3v8.4l-8 4.3-8-4.3V7.8zM4 7.8l8 4.3 8-4.3M12 12.1v8.4",
-  chat: "M4 20l1.3-4A8 8 0 1 1 8.5 19z",
-  tick: "M4 12.5l5 5L20 6.5",
-  user: "M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c.6-3.9 3.6-6 7.5-6s6.9 2.1 7.5 6",
-  heart: "M12 20S4 15.3 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3C20 15.3 12 20 12 20z",
-  share: "M12 15V4M8 7.5 12 3.500l4 4M5 12v8h14v-8",
-  star: "m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z",
-};
+const ICONS = { find: Search, bag: ShoppingBag, menu: Menu, x: X, right: ChevronRight, down: ChevronDown, plus: Plus, minus: Minus, truck: Truck, shield: ShieldCheck, box: Package, chat: Whatsapp, tick: Check, user: User, heart: Heart, share: Share2, star: Star };
 
-export const Ic = ({ n, className = "" }: { n: keyof typeof ICONS; className?: string }) => (
-  <svg viewBox="0 0 24 24" className={`s-ic ${className}`} aria-hidden="true"><path d={ICONS[n]} /></svg>
-);
+export const Ic = ({ n, className = "" }: { n: keyof typeof ICONS; className?: string }) => { const I = ICONS[n]; return <I aria-hidden="true" className={`s-ic ${className}`} />; };
 
 /** The six departments in the header, and where each one lives in the shop. */
 export const CATS = [

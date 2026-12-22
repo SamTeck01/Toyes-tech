@@ -3,6 +3,7 @@ import { Helmet } from "react-helmet-async";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useHQ } from "@/hq/HQContext";
 import { fetchSales, fetchStaffNames, fetchStock, takings, ymd, type SaleRow, type StockRow } from "@/hq/data";
+import { Download } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { groupOf } from "@/lib/groups";
 import { Top, Box, Row, KV, Pick, Panel, Seg, Field, Bars, Lines, Blocks, Failed, Empty, dayMonth, lenCls, plural, shortStore, type Bar } from "@/components/hq/ui";
@@ -12,9 +13,6 @@ const PRESETS: { value: Preset; label: string }[] = [
   { value: "today", label: "Today" }, { value: "yesterday", label: "Yesterday" }, { value: "7d", label: "7 days" }, { value: "30d", label: "30 days" },
   { value: "month", label: "This month" }, { value: "lastmonth", label: "Last month" }, { value: "custom", label: "Pick dates" },
 ];
-const HEAT = ["#F1EFEB", "#D9D5CE", "#A8A39A", "#5C5954", "#111114"];
-const HEAT_WORDS = ["no sales", "quiet", "steady", "busy", "busiest"];
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const hour = (h: number) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`;
 
 const DAY = 86_400_000;
@@ -49,15 +47,14 @@ const download = (name: string, text: string) => {
 };
 
 /** Sales analytics: any period, any store, compared with the period before. Everything can be downloaded. */
-const Reports = ({ view = "main" }: { view?: "main" | "busy" | "days" }) => {
+const Reports = () => {
   const { stores, isOwner, storeId, setStoreId } = useHQ();
   const navigate = useNavigate();
-  // The period lives in the address, so Busy times and Day by day show the same days as Reports.
+  // The period lives in the address, so going back or reloading keeps it.
   const [params, setParams] = useSearchParams();
   const preset = (PRESETS.some((p) => p.value === params.get("p")) ? params.get("p") : "7d") as Preset;
   const custom = { from: params.get("from") ?? ymd(new Date(Date.now() - 6 * DAY)), to: params.get("to") ?? ymd(new Date()) };
   const setPreset = (p: Preset) => setParams(p === "7d" ? {} : p === "custom" ? { p, ...custom } : { p }, { replace: true });
-  const query = params.toString() ? `?${params}` : "";
   const [sales, setSales] = useState<SaleRow[] | null>(null);
   const [prev, setPrev] = useState<SaleRow[]>([]);
   const [names, setNames] = useState<Map<string, string>>(new Map());
@@ -94,11 +91,10 @@ const Reports = ({ view = "main" }: { view?: "main" | "busy" | "days" }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from.getTime(), to.getTime(), storeId, again]);
   useEffect(() => {
-    if (view !== "main") return;
     let alive = true;
     fetchStock(storeKey ? storeKey.split(",") : []).then((r) => { if (alive) setStock(r); }).catch(() => { if (alive) setStock([]); });
     return () => { alive = false; };
-  }, [view, storeKey, again]);
+  }, [storeKey, again]);
   const products = useMemo(() => new Map((stock ?? []).map((p) => [p.id, p])), [stock]);
 
   const storeName = (id: string) => stores.find((s) => s.id === id)?.name ?? "Store";
@@ -190,15 +186,6 @@ const Reports = ({ view = "main" }: { view?: "main" | "busy" | "days" }) => {
     return [...m.values()].sort((a, b) => b.revenue - a.revenue);
   }, [sales]);
 
-  // Busiest times: day of week × hour.
-  const heat = useMemo(() => {
-    const g = Array.from({ length: 7 }, () => Array(24).fill(0) as number[]);
-    for (const s of done) { const d = new Date(s.created_at); g[d.getDay()][d.getHours()] += s.total; }
-    const hours = g[0].map((_, h) => h).filter((h) => g.some((r) => r[h] > 0));
-    const lo = Math.min(8, ...hours), hi = Math.max(20, ...hours);
-    return { g, hours: Array.from({ length: hi - lo + 1 }, (_, i) => lo + i), max: Math.max(1, ...g.flat()) };
-  }, [done]);
-
   const byStore = stores.map((st) => ({ label: shortStore(st.name), value: sum(done.filter((s) => s.store_id === st.id), (s) => s.total), sub: `${done.filter((s) => s.store_id === st.id).length} sales` })).sort((a, b) => b.value - a.value);
 
   const last = new Date(to.getTime() - DAY);
@@ -231,7 +218,7 @@ const Reports = ({ view = "main" }: { view?: "main" | "busy" | "days" }) => {
 
   const pickers = (
     <>
-      {isOwner && stores.length > 1 && <Pick bare className={view === "main" ? "" : "q-lap"} label="Store" value={storeId || "all"} onChange={(v) => setStoreId(v === "all" ? "" : v)} options={[{ value: "all", label: "All stores" }, ...stores.map((s) => ({ value: s.id, label: s.name }))]} />}
+      {isOwner && stores.length > 1 && <Pick bare label="Store" value={storeId || "all"} onChange={(v) => setStoreId(v === "all" ? "" : v)} options={[{ value: "all", label: "All stores" }, ...stores.map((s) => ({ value: s.id, label: s.name }))]} />}
       <Pick bare label="Period" value={preset} onChange={(v) => setPreset(v as Preset)} options={PRESETS} />
     </>
   );
@@ -242,73 +229,15 @@ const Reports = ({ view = "main" }: { view?: "main" | "busy" | "days" }) => {
     </div>
   );
 
-  if (view === "busy") {
-    // How many shades up each hour sits: 0 is no sales, 4 is close to the busiest.
-    const shade = (v: number) => (v <= 0 ? 0 : v > heat.max * 0.75 ? 4 : v > heat.max * 0.5 ? 3 : v > heat.max * 0.25 ? 2 : 1);
-    const perHour = heat.hours.map((h) => ({ h, v: heat.g.reduce((t, r) => t + r[h], 0) })).sort((a, b) => b.v - a.v);
-    const slots = heat.g.flatMap((r, d) => r.map((v, h) => ({ d, h, v }))).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 2);
-    return (
-      <>
-        <Helmet><title>Busy times | Toyes Tech HQ</title></Helmet>
-        <Top title="Busy times" sub={periodLabel} back={`/admin/reports${query}`} asOf={updated}>{pickers}</Top>
-        {dates}
-        <div className="q-g"><Box>
-          {sales === null ? wait : done.length === 0 ? <Empty title="No sales in this period." /> : (
-            <>
-              <p className="q-k">Busiest time</p>
-              <p className="q-mid">Around {hour(perHour[0].h)}</p>
-              <p className="q-k">{slots.map((x) => `${WEEKDAYS[x.d]} at ${hour(x.h)}`).join(" and ")} took the most money. Keep everyone on the floor then.</p>
-              <div className="q-heat" style={{ "--h": heat.hours.length } as React.CSSProperties}>
-                {[1, 2, 3, 4, 5, 6, 0].map((d) => [<span key={d}>{WEEKDAYS[d].slice(0, 3)}</span>, ...heat.hours.map((h) => { const v = heat.g[d][h], c = shade(v), t = `${WEEKDAYS[d]} ${hour(h)}: ${HEAT_WORDS[c]}${v ? `, ${formatPrice(v)}` : ""}`; return <i key={`${d}-${h}`} role="img" aria-label={t} title={t} style={{ background: HEAT[c] }} />; })])}
-                <span />
-                {heat.hours.map((h, i) => <span key={h} className={`h ${i % 2 ? "odd" : ""}`}>{i === 0 || h === 12 || i === heat.hours.length - 1 ? hour(h) : h % 12 || 12}</span>)}
-              </div>
-              <p className="q-leg mt-[18px]">Quiet {HEAT.map((c) => <i key={c} style={{ background: c }} />)} Busy</p>
-            </>
-          )}
-        </Box></div>
-      </>
-    );
-  }
-
-  if (view === "days") {
-    const today = ymd(new Date());
-    const name = (d: string) => (d === today ? "Today" : new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", ""));
-    const open = (d: string) => navigate(d === today ? "/admin/sales" : `/admin/sales?day=${d}`);
-    return (
-      <>
-        <Helmet><title>Day by day | Toyes Tech HQ</title></Helmet>
-        <Top title="Day by day" sub={periodLabel} back={`/admin/reports${query}`} asOf={updated}>{pickers}<button className="q-btn go q-lap" onClick={exportDaily} disabled={!daily.length}>Download</button></Top>
-        {dates}
-        <div className="q-g"><Box className="li">
-          {sales === null ? wait : daily.length === 0 ? <Empty title="No sales in this period." /> : (
-            <>
-              <table className="q-tb q-pick q-lap">
-                <thead><tr><th>Day</th><th className="n">Sales</th><th className="n">Cash</th><th className="n">Transfer</th><th className="n">Card</th><th className="n">Refunds</th><th className="n">Taken</th></tr></thead>
-                <tbody>{daily.map((d) => (
-                  <tr key={d.day} tabIndex={0} title={`Receipts ${d.first} to ${d.last}`} onClick={() => open(d.day)} onKeyDown={(e) => { if (e.key === "Enter") open(d.day); }}>
-                    <td className="whitespace-nowrap"><b>{name(d.day)}</b></td><td className="n">{d.sales}</td><td className="n">{formatPrice(d.cash)}</td><td className="n">{formatPrice(d.transfer)}</td><td className="n">{formatPrice(d.card)}</td>
-                    <td className="n">{d.refunds ? `${d.refunds}, ${formatPrice(d.refundValue)}` : <span className="q-k">None</span>}</td><td className="n"><b>{formatPrice(d.revenue)}</b></td>
-                  </tr>
-                ))}</tbody>
-              </table>
-              <ul className="q-rows q-ph">{daily.map((d) => <Row key={d.day} a={name(d.day)} b={`${plural(d.sales, "sale")}${d.refunds ? `, refunds ${d.refunds}, ${formatPrice(d.refundValue)}` : ""}`} v={formatPrice(d.revenue)} onClick={() => open(d.day)} />)}</ul>
-              <div className="q-ph fx pb-3"><button className="q-btn" onClick={exportDaily}>Download for Excel</button></div>
-            </>
-          )}
-        </Box></div>
-      </>
-    );
-  }
+  const dayName = (d: string) => (d === ymd(new Date()) ? "Today" : new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", ""));
+  const openDay = (d: string) => navigate(d === ymd(new Date()) ? "/admin/sales" : `/admin/sales?day=${d}`);
 
   return (
     <>
       <Helmet><title>Reports | Toyes Tech HQ</title></Helmet>
       <Top title="Reports" sub={periodLabel} asOf={updated}>
         {pickers}
-        <button className="q-btn q-lap" onClick={() => navigate(`/admin/reports/busy${query}`)}>Busy times</button>
-        <button className="q-btn q-lap" onClick={() => navigate(`/admin/reports/days${query}`)}>Day by day</button>
-        <button className="q-btn go q-lap" onClick={exportSales} disabled={!sales?.length}>Download</button>
+        <button className="q-btn go q-lap" onClick={exportSales} disabled={!sales?.length}><Download />Download</button>
       </Top>
       {dates}
       {sales === null ? <div className="q-g"><Box s={10} m={12}>{wait}</Box>{!failed && <Box s={14} m={12}><Blocks rows={5} /></Box>}</div> : (
@@ -324,7 +253,6 @@ const Reports = ({ view = "main" }: { view?: "main" | "busy" | "days" }) => {
               <div><small>Refunds</small><p className="q-fig">{refunded.length ? formatPrice(sum(refunded, (s) => s.total)) : "None"}</p></div>
               {discounts > 0 && <div><small>Discounts given</small><p className="q-fig">{formatPrice(discounts)}</p></div>}
             </div>
-            <div className="q-ph fx"><button className="q-btn" onClick={() => navigate(`/admin/reports/busy${query}`)}>Busy times</button><button className="q-btn" onClick={() => navigate(`/admin/reports/days${query}`)}>Day by day</button></div>
           </Box>
           <Box s={14} m={12} o={2}>
             <div className="q-wk"><p>Taken each {single ? "hour" : "day"}</p><p className="q-k text-right" aria-live="polite">{tapped ? <>{tapped.long}, <span className="text-[#111114]">{formatPrice(tapped.value)}</span></> : `Tap ${single ? "an hour" : "a day"} for the full amount`}</p></div>
@@ -347,7 +275,23 @@ const Reports = ({ view = "main" }: { view?: "main" | "busy" | "days" }) => {
             <p className="q-k">Stock on the shelf</p>
             {stock === null ? <Blocks rows={2} /> : <><p className={`q-mid ${lenCls(stockValue)}`}>{formatPrice(stockValue)}</p><p className="q-k">At selling price</p><div className="mt-auto pt-6"><ul className="q-rows border-t border-[#ECEAE6]"><Row a="Not selling" b="In stock, none sold" v={plural(slow.length, "product")} onClick={() => { setProdView("slow"); setAllProducts(true); }} /></ul></div></>}
           </Box>
-          <div className="q-ph" style={{ order: 8 }}><button className="q-btn w" onClick={exportSales} disabled={!sales.length}>Download for Excel</button></div>
+          <Box s={24} m={24} o={8} title="Day by day" action={<button className="q-lk" onClick={exportDaily} disabled={!daily.length}>Download</button>}>
+            {daily.length === 0 ? <Empty title="No sales in this period." /> : (
+              <>
+                <table className="q-tb q-pick q-lap">
+                  <thead><tr><th>Day</th><th className="n">Sales</th><th className="n">Cash</th><th className="n">Transfer</th><th className="n">Card</th><th className="n">Refunds</th><th className="n">Taken</th></tr></thead>
+                  <tbody>{daily.map((d) => (
+                    <tr key={d.day} tabIndex={0} title="See every receipt for this day" onClick={() => openDay(d.day)} onKeyDown={(e) => { if (e.key === "Enter") openDay(d.day); }}>
+                      <td className="whitespace-nowrap"><b>{dayName(d.day)}</b></td><td className="n">{d.sales}</td><td className="n">{formatPrice(d.cash)}</td><td className="n">{formatPrice(d.transfer)}</td><td className="n">{formatPrice(d.card)}</td>
+                      <td className="n">{d.refunds ? `${d.refunds}, ${formatPrice(d.refundValue)}` : <span className="q-k">None</span>}</td><td className="n"><b>{formatPrice(d.revenue)}</b></td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+                <ul className="q-rows q-ph">{daily.map((d) => <Row key={d.day} a={dayName(d.day)} b={`${plural(d.sales, "sale")}${d.refunds ? `, refunds ${d.refunds}, ${formatPrice(d.refundValue)}` : ""}`} v={formatPrice(d.revenue)} onClick={() => openDay(d.day)} />)}</ul>
+              </>
+            )}
+          </Box>
+          <div className="q-ph" style={{ order: 9 }}><button className="q-btn w" onClick={exportSales} disabled={!sales.length}><Download />Download for Excel</button></div>
         </div>
       )}
       <Panel open={allProducts} onClose={() => setAllProducts(false)} title="Products" sub={periodLabel}>

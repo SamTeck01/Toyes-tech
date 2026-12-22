@@ -5,29 +5,14 @@ import { cn } from "@/lib/utils";
 import { formatPrice } from "@/lib/format";
 import { parse, selectAllOnFocus, nairaInWords, MAX_PRICE } from "@/components/MoneyInput";
 import type { NetStatus } from "@/lib/supabase";
+import { AlertTriangle, Check, ChevronRight, Offline, Package, Search, TrendingDown, X } from "@/components/icons";
 import PickerBase, { type PickerOption } from "./Picker";
 
 /** HQ's own parts (owner and managers). The POS keeps using ./kit, so changing these never changes the till. */
 
-const PATHS = {
-  Home: "M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z",
-  Sales: "M6 3.5h12v17l-3-2-3 2-3-2-3 2zM9.5 8.5h5M9.5 12.5h5",
-  Reports: "M5 20V11M12 20V4M19 20v-6",
-  Stock: "m12 3.5 8 4.3v8.4l-8 4.3-8-4.3V7.8zM4 7.8l8 4.3 8-4.3M12 12.1v8.4",
-  Customers: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20c.8-3.8 3.7-5.5 7.5-5.5s6.7 1.7 7.5 5.5",
-  Staff: "M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8 16.5c.6-1.7 2-2.2 4-2.2s3.4.5 4 2.2",
-  More: "M4 7h16M4 12h16M4 17h16",
-  chev: "m9 6 6 6-6 6",
-  x: "M6 6l12 12M18 6 6 18",
-  find: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20",
-  warn: "M12 4 2.5 20h19zM12 10v4M12 17v.01",
-  tick: "M4 12.5l5 5L20 6.5",
-  low: "M4 7l6 6 4-4 6 7M20 11v5h-5",
-  off: "M4 4l16 16M12 19h.01M8.500 15.500a5 5 0 0 1 5.500-1M5 12a10 10 0 0 1 4-2.400M12.500 9a10 10 0 0 1 6.500 3M2.500 8.500A14 14 0 0 1 6 6.200M10 5.100a14 14 0 0 1 11.500 3.400",
-  pos: "M5.5 5h13a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8.5 20h7M12 16.5V20",
-};
-export type QIcon = keyof typeof PATHS;
-export const Ic = ({ n, className }: { n: QIcon; className?: string }) => <svg aria-hidden="true" viewBox="0 0 24 24" className={cn("q-ic", className)}><path d={PATHS[n]} /></svg>;
+const ICONS = { Stock: Package, chev: ChevronRight, x: X, find: Search, warn: AlertTriangle, tick: Check, low: TrendingDown, off: Offline };
+export type QIcon = keyof typeof ICONS;
+export const Ic = ({ n, className }: { n: QIcon; className?: string }) => { const I = ICONS[n]; return <I aria-hidden="true" className={cn("q-ic", className)} />; };
 
 export const cls = { go: "q-btn go", plain: "q-btn", quiet: "q-btn q", bad: "q-btn q bad" };
 export const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString("en-NG")} ${n === 1 ? one : many}`;

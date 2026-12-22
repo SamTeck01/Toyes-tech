@@ -4,6 +4,7 @@ import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
 import { useHQ, rpc } from "@/hq/HQContext";
 import { supabase } from "@/lib/supabase";
+import { Edit3, Phone, Plus, X } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { confirmAction } from "@/components/Confirm";
 import { Switch } from "@/components/ui/switch";
@@ -97,7 +98,7 @@ const Customers = () => {
     <>
       <Helmet><title>Customers | Toyes Tech HQ</title></Helmet>
       <Top title="Customers" sub="Cashiers take orders and payments at the POS" asOf={updated}>
-        {isOwner && <button onClick={() => setForm({ active: true, store_id: null })} className="q-btn go">Add customer</button>}
+        {isOwner && <button onClick={() => setForm({ active: true, store_id: null })} className="q-btn go"><Plus />Add customer</button>}
       </Top>
       <div className="q-g">
         <Box s={8} m={24} o={1} className="A">
@@ -126,7 +127,7 @@ const Customers = () => {
               <div className="mt-auto">
                 <div className="q-prog"><i style={{ width: `${(o.paid / Math.max(1, o.total)) * 100}%` }} /></div>
                 <p className="q-k">Paid {formatPrice(o.paid)} of {formatPrice(o.total)}</p>
-                <div className="q-acts">{c?.phone && <a className="q-btn q" href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}>Call</a>}<button className="q-btn go" onClick={() => openOrder(o.id)}>Open order</button></div>
+                <div className="q-acts">{c?.phone && <a className="q-btn q" href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}><Phone />Call</a>}<button className="q-btn go" onClick={() => openOrder(o.id)}>Open order</button></div>
               </div>
             </Box>
           );
@@ -146,7 +147,7 @@ const Customers = () => {
         {person && (
           <>
             {person.note && <p className="mt-3">{person.note}</p>}
-            <div className="q-acts mb-3">{person.phone && <a className="q-btn q" href={`tel:${person.phone.replace(/[^\d+]/g, "")}`}>Call</a>}{isOwner && <button className="q-btn q" onClick={() => { setForm(person); setPersonId(""); }}>Edit</button>}</div>
+            <div className="q-acts mb-3">{person.phone && <a className="q-btn q" href={`tel:${person.phone.replace(/[^\d+]/g, "")}`}><Phone />Call</a>}{isOwner && <button className="q-btn q" onClick={() => { setForm(person); setPersonId(""); }}><Edit3 />Edit</button>}</div>
             {theirs.length ? <ul className="q-rows">{theirs.map((o) => <Row key={o.id} a={o.order_no} b={`${dayMonth(o.created_at)}, ${storeName(o.store_id)}, ${o.status === "cancelled" ? "cancelled" : o.paid >= o.total ? "fully paid" : `owes ${formatPrice(o.total - o.paid)}`}`} v={<span className={o.status === "cancelled" ? "q-cut" : ""}>{formatPrice(o.total)}</span>} onClick={() => openOrder(o.id)} />)}</ul> : <Empty title="No orders yet.">Cashiers take their orders at the POS.</Empty>}
           </>
         )}
@@ -186,7 +187,7 @@ const Customers = () => {
               {open.note && <KV k="Note"><span className="whitespace-normal">{open.note}</span></KV>}
             </div>
             {open.bulk_order_payments.length > 0 && <><h2 className="mb-1 mt-5">Payments</h2>{open.bulk_order_payments.map((p, i) => <KV key={i} k={`${dayMonth(p.created_at)}, ${clock(p.created_at)}, ${p.method}${p.staff_id && staff.get(p.staff_id) ? `, ${staff.get(p.staff_id)}` : ""}`}>{formatPrice(Number(p.amount))}</KV>)}</>}
-            {open.status === "open" && <button onClick={cancel} className="q-btn q bad w mt-6">Cancel order</button>}
+            {open.status === "open" && <button onClick={cancel} className="q-btn q bad w mt-6"><X />Cancel order</button>}
           </>
         )}
       </Panel>

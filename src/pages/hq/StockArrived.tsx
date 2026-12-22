@@ -6,6 +6,7 @@ import { useHQ, rpc } from "@/hq/HQContext";
 import { fetchCosts, fetchStock } from "@/hq/data";
 import { compressImage } from "@/hq/upload";
 import { supabase } from "@/lib/supabase";
+import { Edit3, RotateCcw } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { GROUPS, groupOf } from "@/lib/groups";
 import { Top, Box, Pick, Field, Money, Note, KV, Blocks, Empty, dayMonth, lenCls, plural } from "@/components/hq/ui";
@@ -169,7 +170,7 @@ const StockArrived = () => {
       <Helmet><title>Stock arrived | Toyes Tech HQ</title></Helmet>
       <Top title="Stock arrived" sub={store && `Going into ${store.name}`} back={`/admin/inventory${store ? `?store=${store.id}` : ""}`}>
         {!review && mine.length > 1 && store && <Pick bare label="Store" value={store.id} onChange={(v) => setParams({ store: v }, { replace: true })} options={mine.map((s) => ({ value: s.id, label: s.name }))} />}
-        {review && <button className="q-btn" onClick={startAgain}>Start again</button>}
+        {review && <button className="q-btn" onClick={startAgain}><RotateCcw />Start again</button>}
       </Top>
       {!store ? <div className="q-g"><Box><Empty title="Add a store first." /></Box></div> : !review ? (
         <div className="q-g">
@@ -182,7 +183,7 @@ const StockArrived = () => {
                 <div className="mt-6 flex flex-wrap gap-2">
                   <label className={`q-btn go min-h-[48px] max-[899px]:w-full ${focusRing}`}>Take a photo{photoInput(true)}</label>
                   <label className={`q-btn q min-h-[48px] max-[899px]:flex-1 ${focusRing}`}>Choose photos{photoInput(false)}</label>
-                  <button onClick={() => void typeIn()} className="q-btn q min-h-[48px] max-[899px]:flex-1">Type it in</button>
+                  <button onClick={() => void typeIn()} className="q-btn q min-h-[48px] max-[899px]:flex-1"><Edit3 />Type it in</button>
                 </div>
               </>
             )}

@@ -121,7 +121,7 @@ const Page = ({ title, bare, bar, head, children }: Props) => {
             <a href={whatsappLink("Hi Toyes Tech, I have a question about a product.")} target="_blank" rel="noopener noreferrer" className="s-lk"><Ic n="chat" />WhatsApp</a>
             <Link to="/privacy" className="s-lk">Privacy</Link>
             <Link to="/terms" className="s-lk">Terms</Link>
-            <Link to="/admin/login" className="s-lk">Staff</Link>
+            <Link to="/admin/login" className="s-lk">Admin</Link>
           </div>
         </footer>
       )}
