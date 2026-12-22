@@ -1,15 +1,25 @@
+import { useEffect, useState } from "react";
 import { Toaster as Sonner, toast } from "sonner";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
 /** Premium toasts: light, rounded, soft shadow, coloured icon, close button. */
-const Toaster = ({ ...props }: ToasterProps) => (
+const Toaster = ({ ...props }: ToasterProps) => {
+  // HQ shows a plain ink bar at the bottom (see pages/hq/hq.css); everywhere else keeps the card at the top.
+  const [hq, setHq] = useState(false);
+  useEffect(() => {
+    const look = () => setHq(document.body.classList.contains("hq"));
+    look();
+    window.addEventListener("toyes-look", look);
+    return () => window.removeEventListener("toyes-look", look);
+  }, []);
+  return (
   <Sonner
     theme="light"
-    position="top-center"
-    richColors
-    closeButton
-    duration={3500}
+    position={hq ? "bottom-center" : "top-center"}
+    richColors={!hq}
+    closeButton={!hq}
+    duration={hq ? 3000 : 3500}
     className="toaster group"
     toastOptions={{
       classNames: {
@@ -25,6 +35,7 @@ const Toaster = ({ ...props }: ToasterProps) => (
     }}
     {...props}
   />
-);
+  );
+};
 
 export { Toaster, toast };

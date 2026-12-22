@@ -1,195 +1,177 @@
-import { useEffect, useMemo, useState } from "react";
-import { SkeletonRows } from "@/components/hq/kit";
-import Picker from "@/components/hq/Picker";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useHQ, rpc } from "@/hq/HQContext";
-import { supabase } from "@/lib/supabase";
+import { fetchCosts, fetchStock, type StockRow } from "@/hq/data";
 import { formatPrice } from "@/lib/format";
-import MoneyInput from "@/components/MoneyInput";
-import ReceiptIntake from "@/components/hq/ReceiptIntake";
-import { useSearchParams } from "react-router-dom";
+import { Top, Box, Row, Pick, Panel, Seg, Field, Money, Note, Status, StockStatus, Blocks, Failed, Empty, Ic, plural, shortStore } from "@/components/hq/ui";
 
-interface Row { id: string; name: string; category: string; base_price: number; barcode: string | null; qty: number; price: number | null; low: number }
-type Action = { kind: "receive" | "count" | "price" | "transfer"; row: Row };
-const toNumber = (v: string) => Number(v.replace(/[^\d.-]/g, "")) || 0;
-const input = "w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-ink/40 focus:ring-4 focus:ring-ink/5";
+type Mode = "prices" | "receive" | "count" | "move" | "low";
+const PAGE = 100;
 
-const Inventory = () => {
-  const { me, stores, isOwner } = useHQ();
-  const myStores = isOwner ? stores : stores.filter((s) => s.id === me?.store_id);
-  const [params] = useSearchParams();
-  const [storeId, setStoreId] = useState("");
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<"all" | "low" | "out">("all");
-  const [action, setAction] = useState<Action | null>(null);
-  const [a, setA] = useState({ qty: "", price: "", low: "", note: "", to: "" });
+/** One product at one store: its prices, and everything that changes how many there are. */
+const ProductPanel = ({ row, cost, storeName, onClose, onSaved }: { row: StockRow; cost: number | null; storeName: string; onClose: () => void; onSaved: () => void }) => {
+  const { stores, isOwner } = useHQ();
+  const [mode, setMode] = useState<Mode>("prices");
+  const [f, setF] = useState({ price: row.price, last: row.last_price, cost: cost ?? 0, qty: 0, counted: String(row.qty), low: String(row.low), to: "", note: "" });
   const [busy, setBusy] = useState(false);
+  const shared = row.store_id === null;
+  // A shared product's last price and cost belong to every store, so only the owner may change them.
+  const allPrices = !shared || isOwner;
+  const place = shortStore(storeName);
+  const wrong = !f.price ? "Type the selling price." : f.last > f.price ? "The last price is higher than the selling price." : "";
+  const counted = f.counted.trim() === "" ? null : Math.floor(Number(f.counted.replace(/[^\d]/g, "")));
 
-  useEffect(() => {
-    if (!storeId && myStores[0]) setStoreId(myStores[0].id);
-  }, [myStores, storeId]);
-
-  const load = async () => {
-    if (!storeId) return;
-    const [p, inv] = await Promise.all([
-      supabase!.from("products").select("id,name,category,base_price,barcode").eq("active", true).order("name"),
-      supabase!.from("inventory").select("product_id,qty,price,low_stock_at").eq("store_id", storeId),
-    ]);
-    const map = new Map((inv.data ?? []).map((i) => [i.product_id as string, i] as const));
-    setRows((p.data ?? []).map((x) => {
-      const i = map.get(x.id);
-      return { ...x, base_price: Number(x.base_price), qty: i?.qty ?? 0, price: i?.price == null ? null : Number(i.price), low: i?.low_stock_at ?? 2 } as Row;
-    }));
-  };
-  useEffect(() => {
-    setRows(null);
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storeId]);
-
-  const shown = useMemo(() => (rows ?? []).filter((r) =>
-    (!q || `${r.name} ${r.barcode ?? ""} ${r.id}`.toLowerCase().includes(q.toLowerCase())) &&
-    (filter === "all" || (filter === "low" ? r.qty <= r.low && r.qty > 0 : r.qty <= 0))), [rows, q, filter]);
-  const counts = useMemo(() => ({ low: (rows ?? []).filter((r) => r.qty <= r.low && r.qty > 0).length, out: (rows ?? []).filter((r) => r.qty <= 0).length }), [rows]);
-  const value = (rows ?? []).reduce((t, r) => t + Math.max(0, r.qty) * (r.price ?? r.base_price), 0);
-
-  const open = (kind: Action["kind"], row: Row) => {
-    setAction({ kind, row });
-    setA({ qty: kind === "count" ? String(row.qty) : "", price: String(row.price ?? row.base_price), low: String(row.low), note: "", to: "" });
-  };
-
-  const save = async () => {
-    if (!action) return;
-    const { kind, row } = action;
+  const run = async (work: () => Promise<unknown>, done: string) => {
+    if (busy) return;
     setBusy(true);
-    try {
-      if (kind === "receive") {
-        const n = Math.floor(toNumber(a.qty));
-        if (n <= 0) throw new Error("Enter how many arrived.");
-        await rpc("adjust_stock", { p_store: storeId, p_product: row.id, p_delta: n, p_reason: "receive", p_note: a.note || null });
-        toast.success(`Added ${n} ${row.name}`);
-      } else if (kind === "count") {
-        const counted = Math.floor(toNumber(a.qty));
-        const delta = counted - row.qty;
-        if (delta !== 0) await rpc("adjust_stock", { p_store: storeId, p_product: row.id, p_delta: delta, p_reason: "adjust", p_note: a.note || "Stock count" });
-        toast.success(delta === 0 ? "Count matches" : `Stock set to ${counted}`);
-      } else if (kind === "price") {
-        await rpc("set_store_price", { p_store: storeId, p_product: row.id, p_price: toNumber(a.price), p_low_stock_at: Math.max(0, Math.floor(toNumber(a.low))) });
-        toast.success("Price saved");
-      } else {
-        const n = Math.floor(toNumber(a.qty));
-        if (n <= 0 || !a.to) throw new Error("Choose a store and quantity.");
-        await rpc("transfer_stock", { p_from: storeId, p_to: a.to, p_product: row.id, p_qty: n, p_note: a.note || null });
-        toast.success(`Moved ${n} ${row.name}`);
-      }
-      setAction(null);
-      void load();
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    try { await work(); toast.success(done); onSaved(); onClose(); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
+  const product = (price: number) => ({ id: row.id, store_id: row.store_id ?? "", name: row.name, brand: row.brand ?? "", category: row.category, subcategory: row.subcategory ?? "", condition: row.condition ?? "", barcode: row.barcode ?? "", image: row.image ?? "", active: true, add_qty: 0, price, last_price: f.last, cost_price: f.cost || "" });
+  const savePrices = () => run(async () => {
+    if (!shared) return rpc("save_store_product", { p: product(f.price) });
+    // Shared products keep one catalogue price; the selling price typed here is for this store only.
+    if (allPrices && (f.last !== row.last_price || f.cost !== (cost ?? 0))) await rpc("save_store_product", { p: product(row.base_price) });
+    if (f.price !== row.price) await rpc("set_store_price", { p_store: row.at, p_product: row.id, p_price: f.price, p_low_stock_at: row.low });
+  }, "Prices saved. Tills get them when they next sync.");
+
+  const forms: Record<Exclude<Mode, "prices">, { title: string; body: JSX.Element; button: string; off: boolean; save: () => void }> = {
+    receive: {
+      title: "Stock came in", button: f.qty ? `Add ${f.qty} to ${place}` : "Add to stock", off: f.qty < 1,
+      body: <Money label="How many came in" max={100_000} autoFocus value={f.qty} onChange={(qty) => setF({ ...f, qty })} />,
+      save: () => void run(() => rpc("adjust_stock", { p_store: row.at, p_product: row.id, p_delta: f.qty, p_reason: "receive", p_note: f.note || null }), `Added ${f.qty}. ${place} now has ${row.qty + f.qty}.`),
+    },
+    count: {
+      title: "Count the shelf", button: counted === null ? "Save count" : counted === row.qty ? "It matches" : `Set stock to ${counted}`, off: counted === null,
+      body: <Field label="How many are on the shelf now?" inputMode="numeric" autoFocus value={f.counted} onChange={(e) => setF({ ...f, counted: e.target.value })} />,
+      save: () => void run(async () => { const d = counted! - row.qty; if (d) await rpc("adjust_stock", { p_store: row.at, p_product: row.id, p_delta: d, p_reason: "adjust", p_note: f.note || "Stock count" }); }, counted === row.qty ? "The count matches." : `Stock set to ${counted}.`),
+    },
+    move: {
+      title: "Move to another store", button: f.qty ? `Move ${f.qty}` : "Move stock", off: f.qty < 1 || !f.to,
+      body: <><div><p className="q-label">To which store?</p><Pick label="To store" placeholder="Choose a store" value={f.to} onChange={(to) => setF({ ...f, to })} options={stores.filter((s) => s.id !== row.at).map((s) => ({ value: s.id, label: s.name }))} /></div><Money label="How many" max={100_000} value={f.qty} onChange={(qty) => setF({ ...f, qty })} />{f.qty > row.qty && <Note>{place} only has {row.qty}.</Note>}</>,
+      save: () => void run(() => rpc("transfer_stock", { p_from: row.at, p_to: f.to, p_product: row.id, p_qty: f.qty, p_note: f.note || null }), `Moved ${f.qty} to ${shortStore(stores.find((s) => s.id === f.to)?.name ?? "")}.`),
+    },
+    low: {
+      title: "Low stock warning", button: "Save", off: f.low.trim() === "",
+      body: <Field label="Warn me when this many or fewer are left" inputMode="numeric" autoFocus value={f.low} onChange={(e) => setF({ ...f, low: e.target.value.replace(/\D/g, "") })} />,
+      save: () => void run(() => rpc("set_store_price", { p_store: row.at, p_product: row.id, p_price: row.price, p_low_stock_at: Number(f.low) }), "Saved."),
+    },
+  };
+  const form = mode === "prices" ? null : forms[mode];
 
   return (
-    <div className="space-y-5">
-      <Helmet><title>Inventory | Toyes Tech HQ</title></Helmet>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-[28px] font-extrabold tracking-tight md:text-[32px]">Inventory</h1>
-          <p className="text-sm text-ink/70">Each store has its own stock. Stock value: {formatPrice(value)}</p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <Picker ariaLabel="Store" className="min-w-[180px] flex-1 sm:w-auto" value={storeId} onChange={setStoreId} options={myStores.map((s) => ({ value: s.id, label: s.name }))} />
-          {storeId && <ReceiptIntake key={storeId} storeId={storeId} storeName={myStores.find((s) => s.id === storeId)?.name ?? ""} startOpen={params.get("snap") === "1"} onDone={() => void load()} />}
-        </div>
-      </div>
-      <div className="space-y-2 md:flex md:gap-2 md:space-y-0">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or barcode" className="w-full md:min-w-[220px] md:flex-1 rounded-full bg-white px-4 py-2.5 text-sm outline-none ring-1 ring-black/10 focus:ring-primary" />
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 scrollbar-hide">
-        {(["all", "low", "out"] as const).map((f) => (
-          <button key={f} onClick={() => setFilter(f)} className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold ${filter === f ? "bg-ink text-white shadow-sm" : "border border-line bg-white"}`}>{f === "all" ? "All" : f === "low" ? `Running low (${counts.low})` : `Out of stock (${counts.out})`}</button>
-        ))}
-        </div>
-      </div>
-
-      <section className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(16,16,20,0.04)]">
-        {rows === null ? (myStores.length ? <SkeletonRows rows={6} /> : <p className="p-6 text-sm text-ink/70">Add a store first.</p>) : (
-          <>
-          <ul className="divide-y divide-line md:hidden">
-            {shown.map((r) => (
-              <li key={r.id} className="p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0"><p className="font-semibold">{r.name}</p><p className="text-xs text-ink/70">{r.category} · {formatPrice(r.price ?? r.base_price)}</p></div>
-                  <div className="text-right"><p className={`text-xl font-extrabold tabular-nums ${r.qty < 0 ? "text-red-600" : r.qty <= r.low ? "text-amber-600" : ""}`}>{r.qty}</p><p className="text-[11px] text-ink/70">in stock</p></div>
-                </div>
-                <div className="mt-3 grid grid-cols-3 gap-2">
-                  <button onClick={() => open("receive", r)} className="rounded-lg bg-primary/10 py-2 text-xs font-bold text-red-700">+ Stock in</button>
-                  <button onClick={() => open("count", r)} className="rounded-lg border border-line py-2 text-xs font-bold">Count</button>
-                  <button onClick={() => open("price", r)} className="rounded-lg border border-line py-2 text-xs font-bold">Price</button>
-                  {isOwner && stores.length > 1 && <button onClick={() => open("transfer", r)} className="col-span-3 rounded-lg border border-line py-2 text-xs font-bold">Move to another store</button>}
-                </div>
-              </li>
-            ))}
-          </ul>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-stone-50 text-xs font-semibold text-ink/70"><tr><th className="px-4 py-3">Product</th><th className="px-4 py-3 text-right">In stock</th><th className="px-4 py-3 text-right">Price here</th><th className="px-4 py-3" /></tr></thead>
-              <tbody className="divide-y divide-line">
-                {shown.map((r) => (
-                  <tr key={r.id}>
-                    <td className="px-4 py-3"><p className="font-semibold">{r.name}</p><p className="text-xs text-ink/70">{r.category}{r.barcode ? ` · ${r.barcode}` : ""}</p></td>
-                    <td className={`px-4 py-3 text-right font-extrabold ${r.qty < 0 ? "text-red-600" : r.qty <= r.low ? "text-amber-600" : ""}`}>{r.qty}</td>
-                    <td className="px-4 py-3 text-right">{formatPrice(r.price ?? r.base_price)}{r.price != null && r.price !== r.base_price && <span className="block text-[11px] text-ink/70">store price</span>}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <button onClick={() => open("receive", r)} className="rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs font-bold text-red-700">+ Stock in</button>
-                      <button onClick={() => open("count", r)} className="rounded-lg px-2.5 py-1.5 text-xs font-bold hover:bg-stone-100">Count</button>
-                      <button onClick={() => open("price", r)} className="rounded-lg px-2.5 py-1.5 text-xs font-bold hover:bg-stone-100">Price</button>
-                      {isOwner && stores.length > 1 && <button onClick={() => open("transfer", r)} className="rounded-lg px-2.5 py-1.5 text-xs font-bold hover:bg-stone-100">Move</button>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {shown.length === 0 && <p className="p-8 text-center text-sm text-ink/70">{rows.length ? "Nothing matches." : "No products yet. Add them under Products."}</p>}
-          </>
-        )}
-      </section>
-
-      <Dialog open={!!action} onOpenChange={(o) => !o && setAction(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{action?.kind === "receive" ? "Stock in" : action?.kind === "count" ? "Stock count" : action?.kind === "price" ? "Price at this store" : "Move to another store"}</DialogTitle>
-            <DialogDescription>{action?.row.name} · now {action?.row.qty} in stock</DialogDescription>
-          </DialogHeader>
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-            {action?.kind === "price" ? (
+    <Panel open onClose={onClose} title={form ? form.title : row.name} sub={form ? `${row.name}, ${row.qty} in stock at ${place}` : `${row.subcategory || row.category}, ${row.qty} in stock at ${place}${shared ? ". Sold in every store" : ""}`}>
+      {form ? (
+        <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); if (!form.off) form.save(); }}>
+          {form.body}
+          {mode !== "low" && <Field label="Note, if you want one" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}
+          <button className="q-btn go w" disabled={busy || form.off}>{busy ? "Saving" : form.button}</button>
+          <button type="button" className="q-btn q w !mt-2" onClick={() => setMode("prices")}>Back</button>
+        </form>
+      ) : (
+        <>
+          <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); if (!wrong) void savePrices(); }}>
+            <Money label={`Selling price${shared ? ` at ${place}` : ""}, ₦`} value={f.price} onChange={(price) => setF({ ...f, price })} state={!f.price && "missing"} />
+            {allPrices ? (
               <>
-                <MoneyInput label="Selling price" autoFocus value={toNumber(a.price)} onChange={(n) => setA({ ...a, price: String(n || "") })} />
-                <label className="block text-sm font-semibold">Warn me when stock is at or below<input inputMode="numeric" className={`${input} mt-1.5`} value={a.low} onChange={(e) => setA({ ...a, low: e.target.value })} /></label>
+                <Money label="Last price, ₦. Cashiers can't go below this" value={f.last} onChange={(last) => setF({ ...f, last })} state={f.last > f.price && f.price > 0 && "wrong"} />
+                <Money label="Cost price, ₦. Only you and managers see this" value={f.cost} onChange={(c) => setF({ ...f, cost: c })} />
               </>
-            ) : (
-              <>
-                {action?.kind === "transfer" && (
-                  <label className="block text-sm font-semibold">To store
-                    <div className="mt-1.5"><Picker ariaLabel="Move to store" placeholder="Choose a store" value={a.to} onChange={(v) => setA({ ...a, to: v })} options={stores.filter((s) => s.id !== storeId).map((s) => ({ value: s.id, label: s.name }))} /></div>
-                  </label>
-                )}
-                <label className="block text-sm font-semibold">{action?.kind === "count" ? "How many are actually on the shelf?" : "Quantity"}
-                  <input autoFocus required inputMode="numeric" className={`${input} mt-1.5 text-right text-lg font-bold`} value={a.qty} onChange={(e) => setA({ ...a, qty: e.target.value })} />
-                </label>
-                <input className={input} placeholder={action?.kind === "receive" ? "Supplier / note (optional)" : "Note (optional)"} value={a.note} onChange={(e) => setA({ ...a, note: e.target.value })} />
-              </>
-            )}
-            <button disabled={busy} className="w-full rounded-xl bg-primary py-3.5 font-bold text-white disabled:opacity-60">{busy ? "Saving…" : "Save"}</button>
+            ) : <p className="q-k">Last price {f.last ? formatPrice(f.last) : "not set"}. The owner sets it, because every store sells this product.</p>}
+            {wrong ? <p role="alert" className="q-err">{wrong}</p> : f.last > 0 && f.cost > f.last ? <Note>The last price is below cost, so a sale at that price loses money.</Note> : null}
+            <button className="q-btn go w" disabled={busy || !!wrong}>{busy ? "Saving" : "Save prices"}</button>
           </form>
-        </DialogContent>
-      </Dialog>
-    </div>
+          <ul className="q-rows mt-4 border-t border-[#ECEAE6]">
+            <Row a="Stock came in" onClick={() => setMode("receive")} />
+            <Row a="Count the shelf" b="Fix the number if it's wrong" onClick={() => setMode("count")} />
+            {isOwner && stores.length > 1 && <Row a="Move to another store" onClick={() => setMode("move")} />}
+            <Row a="Low stock warning" v={`${row.low} or fewer`} onClick={() => setMode("low")} />
+            {allPrices && <Row a="Photo and details" to={`/admin/products?edit=${encodeURIComponent(row.id)}&store=${row.at}`} />}
+          </ul>
+        </>
+      )}
+    </Panel>
+  );
+};
+
+const Inventory = () => {
+  const { me, stores, isOwner, storeId: homeStore } = useHQ();
+  const navigate = useNavigate();
+  const added = (useLocation().state as { added?: string[] } | null)?.added ?? [];
+  const mine = isOwner ? stores : stores.filter((s) => s.id === me?.store_id);
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("store");
+  const storeId = mine.find((s) => s.id === asked)?.id ?? mine.find((s) => s.id === homeStore)?.id ?? mine[0]?.id ?? "";
+  const show = (["out", "low"].includes(params.get("show") ?? "") ? params.get("show") : "all") as "all" | "out" | "low";
+  const [rows, setRows] = useState<StockRow[] | null>(null);
+  const [costs, setCosts] = useState<Map<string, number>>(new Map());
+  const [failed, setFailed] = useState(false);
+  const [updated, setUpdated] = useState<Date | null>(null);
+  const [q, setQ] = useState("");
+  const [limit, setLimit] = useState(PAGE);
+  const [picked, setPicked] = useState("");
+  const storeName = stores.find((s) => s.id === storeId)?.name ?? "";
+
+  const load = useCallback(async () => {
+    if (!storeId) return;
+    try {
+      const [s, c] = await Promise.all([fetchStock([storeId]), fetchCosts()]);
+      setRows(s); setCosts(c); setUpdated(new Date()); setFailed(false);
+    } catch { setFailed(true); }
+  }, [storeId]);
+  useEffect(() => { setRows(null); setLimit(PAGE); void load(); }, [load]);
+
+  const go = (next: { show?: string; store?: string }) => {
+    const p = { show, store: storeId, ...next };
+    setParams({ store: p.store, ...(p.show !== "all" ? { show: p.show } : {}) }, { replace: true });
+  };
+  const all = useMemo(() => rows ?? [], [rows]);
+  const isOut = (r: StockRow) => r.qty <= 0, isLow = (r: StockRow) => r.qty > 0 && r.qty <= r.low;
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const list = all.filter((r) => (show === "all" || (show === "out" ? isOut(r) : isLow(r))) && words.every((w) => `${r.name} ${r.brand ?? ""} ${r.barcode ?? ""}`.toLowerCase().includes(w)));
+  const worth = all.reduce((t, r) => t + Math.max(0, r.qty) * r.price, 0);
+  const row = all.find((r) => r.id === picked);
+  const status = (r: StockRow) => (added.includes(r.id) || added.includes(r.name.toLowerCase()) ? <Status kind="good">{r.qty} left, just added</Status> : <StockStatus qty={r.qty} low={r.low} />);
+
+  if (params.get("snap") === "1") return <Navigate to="/admin/inventory/arrived" replace />;
+
+  return (
+    <>
+      <Helmet><title>Stock | Toyes Tech HQ</title></Helmet>
+      <Top title="Stock" sub={[mine.length === 1 && storeName, rows && plural(rows.length, "product")].filter(Boolean).join(", ")} asOf={updated}>
+        {mine.length > 1 && <Pick bare label="Store" value={storeId} onChange={(store) => go({ store })} options={mine.map((s) => ({ value: s.id, label: s.name }))} />}
+        <Link to="/admin/products?new=1" className="q-btn q-lap">Add a product</Link>
+        <button className="q-btn go" onClick={() => navigate(`/admin/inventory/arrived?store=${storeId}`)} disabled={!storeId}>Stock arrived</button>
+      </Top>
+      <div className="q-g">
+        <Box className="li">
+          <div className="q-bar1">
+            <div className="q-find"><Ic n="find" /><input type="search" placeholder="Search products" aria-label="Search products" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} /></div>
+            <Seg label="Show" value={show} onChange={(v) => go({ show: v })} options={[{ value: "all", label: "All" }, { value: "out", label: `Out of stock ${all.filter(isOut).length}` }, { value: "low", label: `Running low ${all.filter(isLow).length}` }]} />
+          </div>
+          {!storeId ? <Empty title="Add a store first." /> : rows === null ? (failed ? <Failed what="Stock" retry={() => void load()} /> : <Blocks rows={8} />) : list.length === 0 ? (
+            q ? <Empty title={`No product called "${q.trim()}"`}>Check the spelling, or add it as a new product.</Empty> : show === "all" ? <Empty title="No products yet.">Add one, or put in a supplier's receipt with Stock arrived.</Empty> : <Empty title="Nothing here">Everything is stocked up.</Empty>
+          ) : (
+            <>
+              <table className="q-tb q-pick q-lap">
+                <thead><tr><th>Product</th><th>Type</th><th>In stock</th><th className="n">Selling price</th></tr></thead>
+                <tbody>{list.slice(0, limit).map((r) => (
+                  <tr key={r.id} tabIndex={0} onClick={() => setPicked(r.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPicked(r.id); } }}>
+                    <td><b>{r.name}</b></td><td className="q-k">{r.subcategory || r.category}</td><td>{status(r)}</td><td className="n">{r.price ? formatPrice(r.price) : <span className="q-k">No price</span>}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+              <ul className="q-rows q-ph">{list.slice(0, limit).map((r) => <Row key={r.id} a={r.name} b={status(r)} v={r.price ? formatPrice(r.price) : "No price"} onClick={() => setPicked(r.id)} />)}</ul>
+              {list.length > limit && <button className="q-btn q w mt-3" onClick={() => setLimit(limit + PAGE)}>Show more</button>}
+              {show === "all" && !q && <p className="q-k pb-2.5 pt-3.5">Showing {Math.min(limit, list.length)} of {all.length}. Worth {formatPrice(worth)} at selling price.</p>}
+            </>
+          )}
+        </Box>
+        <div className="q-ph"><Link to="/admin/products?new=1" className="q-btn w">Add a product</Link></div>
+      </div>
+      {row && <ProductPanel key={row.at + row.id} row={row} cost={costs.get(row.id) ?? null} storeName={storeName} onClose={() => setPicked("")} onSaved={() => void load()} />}
+    </>
   );
 };
 

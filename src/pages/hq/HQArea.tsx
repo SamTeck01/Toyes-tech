@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
+import "./hq.css";
 import Security from "./Security";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { HQProvider, useHQ } from "@/hq/HQContext";
@@ -10,6 +11,7 @@ import Reports from "./Reports";
 import Customers from "./Customers";
 import StaffProfile from "./StaffProfile";
 import Inventory from "./Inventory";
+import StockArrived from "./StockArrived";
 import Products from "./Products";
 import Staff from "./Staff";
 import Stores from "./Stores";
@@ -29,7 +31,17 @@ const OwnerOnly = ({ children }: { children: JSX.Element }) => {
   return isOwner ? children : <Navigate to="/admin" replace />;
 };
 
-const HQArea = () => (
+/** Turns the HQ look on for as long as HQ is open; the POS and the shop never get it. */
+const useHQLook = () =>
+  useLayoutEffect(() => {
+    document.body.classList.add("hq");
+    window.dispatchEvent(new Event("toyes-look"));
+    return () => { document.body.classList.remove("hq"); window.dispatchEvent(new Event("toyes-look")); };
+  }, []);
+
+const HQArea = () => {
+  useHQLook();
+  return (
   <HQProvider>
     <WebsiteToolsAccess />
     <Routes>
@@ -40,7 +52,10 @@ const HQArea = () => (
         <Route index element={<Overview />} />
         <Route path="sales" element={<HQSales />} />
         <Route path="reports" element={<Reports />} />
+        <Route path="reports/busy" element={<Reports view="busy" />} />
+        <Route path="reports/days" element={<Reports view="days" />} />
         <Route path="inventory" element={<Inventory />} />
+        <Route path="inventory/arrived" element={<StockArrived />} />
         <Route path="staff" element={<Staff />} />
         <Route path="staff/:id" element={<StaffProfile />} />
         <Route path="customers" element={<Customers />} />
@@ -52,6 +67,7 @@ const HQArea = () => (
       </Route>
     </Routes>
   </HQProvider>
-);
+  );
+};
 
 export default HQArea;

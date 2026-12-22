@@ -10,7 +10,7 @@ import { formatPrice } from "@/lib/format";
 import MoneyInput from "@/components/MoneyInput";
 import { uploadProductPhoto } from "@/hq/upload";
 import { products as websiteCatalogue, gadgetTypes } from "@/data/products";
-import { PageHeader, Pill, EmptyState, btn, field, label } from "@/components/hq/kit";
+import { PageHeader, Pill, EmptyState, btn, field, label } from "@/components/hq/skin";
 import { Plus, Minus, Search, Image as ImageIcon, Tag, X, ChevronDown } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import ImportProducts from "@/components/hq/ImportProducts";
@@ -65,13 +65,14 @@ const Products = () => {
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [params, setParams] = useSearchParams();
 
   useEffect(() => {
-    if (!view && myStores[0]) setView(myStores[0].id);
+    if (!view && myStores[0]) setView(myStores.find((s) => s.id === params.get("store"))?.id ?? myStores[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myStores, view]);
 
   // Arriving from "Add a product" on the overview opens the form straight away.
-  const [params, setParams] = useSearchParams();
   useEffect(() => {
     if (view && params.get("new") === "1") {
       openAdd();
@@ -119,6 +120,16 @@ const Products = () => {
     });
     setForm({ id: p.id, store_id: p.store_id, name: p.name, price: String(p.base_price || ""), cost: 0, last: Number(p.last_price ?? 0), add_qty: 0, category: p.category, condition: p.condition ?? "New", brand: p.brand ?? "", subcategory: p.subcategory ?? "", barcode: p.barcode ?? "", image: p.image ?? "", active: p.active });
   };
+
+  // "Photo and details" on the Stock page lands here with that product open.
+  useEffect(() => {
+    const id = params.get("edit");
+    if (!id || !list) return;
+    const p = list.find((x) => x.id === id);
+    if (p) openEdit(p);
+    setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list]);
 
   const onPhoto = async (file?: File) => {
     if (!file || !form) return;
@@ -245,7 +256,7 @@ const Products = () => {
                   <p className="line-clamp-2 text-sm font-semibold leading-snug">{p.name}</p>
                   <div className="mt-auto flex items-end justify-between gap-2 pt-2">
                     <span className="font-bold tabular-nums">{formatPrice(p.base_price)}</span>
-                    {qty !== undefined && <Pill tone={qty <= 0 ? "bad" : qty <= 2 ? "warn" : "good"}>{qty} in stock</Pill>}
+                    {qty !== undefined && <Pill tone={qty <= 0 ? "bad" : qty <= 2 ? "warn" : "good"}>{qty <= 0 ? "Out of stock" : `${qty} left`}</Pill>}
                   </div>
                 </div>
               </button>

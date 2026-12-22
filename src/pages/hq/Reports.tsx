@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
-import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Helmet } from "react-helmet-async";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useHQ } from "@/hq/HQContext";
-import { fetchSales, fetchStaffNames, takings, type SaleRow } from "@/hq/data";
-import { supabase } from "@/lib/supabase";
+import { fetchSales, fetchStaffNames, fetchStock, takings, ymd, type SaleRow, type StockRow } from "@/hq/data";
 import { formatPrice } from "@/lib/format";
-import { PageHeader, Panel, EmptyState, SkeletonRows, btn, field, Segmented, table } from "@/components/hq/kit";
-import { TrendingUp, Upload, Package, Users, Clock, Tag } from "@/components/icons";
+import { Top, Box, Row, KV, Pick, Panel, Seg, Field, Bars, Lines, Blocks, Failed, Empty, dayMonth, lenCls, plural, shortStore, type Bar } from "@/components/hq/ui";
 
 type Preset = "today" | "yesterday" | "7d" | "30d" | "month" | "lastmonth" | "custom";
-type Product = { id: string; name: string; category: string | null; subcategory: string | null };
-type Inv = { store_id: string; product_id: string; qty: number; price: number | null; products: { name: string; base_price: number } | null };
+const PRESETS: { value: Preset; label: string }[] = [
+  { value: "today", label: "Today" }, { value: "yesterday", label: "Yesterday" }, { value: "7d", label: "7 days" }, { value: "30d", label: "30 days" },
+  { value: "month", label: "This month" }, { value: "lastmonth", label: "Last month" }, { value: "custom", label: "Pick dates" },
+];
+const HEAT = ["#F1EFEB", "#D9D5CE", "#A8A39A", "#5C5954", "#111114"];
+const HEAT_WORDS = ["no sales", "quiet", "steady", "busy", "busiest"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const hour = (h: number) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`;
 
 const DAY = 86_400_000;
 const dayStart = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
-const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const short = (v: number) => (v >= 1e6 ? `₦${(v / 1e6).toFixed(1)}m` : v >= 1000 ? `₦${Math.round(v / 1000)}k` : `₦${v}`);
 const pct = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
 
 /** The period a preset covers, as [from, to) in local time. */
@@ -46,37 +47,28 @@ const download = (name: string, text: string) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
-const Bars = ({ rows, money = true }: { rows: { label: string; value: number; sub?: string }[]; money?: boolean }) => {
-  const top = Math.max(1, ...rows.map((r) => r.value));
-  return (
-    <ul className="space-y-3.5">
-      {rows.map((r) => (
-        <li key={r.label}>
-          <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="min-w-0 truncate font-semibold">{r.label}{r.sub && <span className="ml-1.5 text-xs font-medium text-ink/60">{r.sub}</span>}</span>
-            <span className="shrink-0 font-bold tabular-nums">{money ? formatPrice(r.value) : r.value.toLocaleString("en-NG")}</span>
-          </div>
-          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-100"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(2, (r.value / top) * 100)}%` }} /></div>
-        </li>
-      ))}
-    </ul>
-  );
-};
-
 /** Sales analytics: any period, any store, compared with the period before. Everything can be downloaded. */
-const Reports = () => {
-  const { stores, isOwner } = useHQ();
+const Reports = ({ view = "main" }: { view?: "main" | "busy" | "days" }) => {
+  const { stores, isOwner, storeId, setStoreId } = useHQ();
   const navigate = useNavigate();
-  const [preset, setPreset] = useState<Preset>("7d");
-  const [custom, setCustom] = useState({ from: ymd(new Date(Date.now() - 6 * DAY)), to: ymd(new Date()) });
-  const [storeId, setStoreId] = useState("");
+  // The period lives in the address, so Busy times and Day by day show the same days as Reports.
+  const [params, setParams] = useSearchParams();
+  const preset = (PRESETS.some((p) => p.value === params.get("p")) ? params.get("p") : "7d") as Preset;
+  const custom = { from: params.get("from") ?? ymd(new Date(Date.now() - 6 * DAY)), to: params.get("to") ?? ymd(new Date()) };
+  const setPreset = (p: Preset) => setParams(p === "7d" ? {} : p === "custom" ? { p, ...custom } : { p }, { replace: true });
+  const query = params.toString() ? `?${params}` : "";
   const [sales, setSales] = useState<SaleRow[] | null>(null);
   const [prev, setPrev] = useState<SaleRow[]>([]);
   const [names, setNames] = useState<Map<string, string>>(new Map());
-  const [products, setProducts] = useState<Map<string, Product>>(new Map());
-  const [inv, setInv] = useState<Inv[]>([]);
-  const [error, setError] = useState("");
+  const [stock, setStock] = useState<StockRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [again, setAgain] = useState(0);
+  const [updated, setUpdated] = useState<Date | null>(null);
   const [prodView, setProdView] = useState<"top" | "qty" | "slow">("top");
+  const [allGroups, setAllGroups] = useState(false);
+  const [allProducts, setAllProducts] = useState(false);
+  const [picked, setPicked] = useState("");
+  const storeKey = stores.map((s) => s.id).join();
 
   const [from, to] = rangeFor(preset, custom);
   const spanDays = Math.round((to.getTime() - from.getTime()) / DAY);
@@ -84,31 +76,29 @@ const Reports = () => {
 
   useEffect(() => {
     let alive = true;
-    setSales(null);
+    setSales(null); setFailed(false); setPicked("");
     (async () => {
       try {
         const pFrom = new Date(from.getTime() - spanDays * DAY);
-        const [s, pv, n, pr, iv] = await Promise.all([
+        const [s, pv, n] = await Promise.all([
           fetchSales({ from: from.toISOString(), to: to.toISOString(), storeId: storeId || undefined, limit: 50000 }),
           fetchSales({ from: pFrom.toISOString(), to: from.toISOString(), storeId: storeId || undefined, limit: 50000 }),
           fetchStaffNames(),
-          supabase!.from("products").select("id,name,category,subcategory"),
-          supabase!.from("inventory").select("store_id,product_id,qty,price,products(name,base_price)"),
         ]);
         if (!alive) return;
-        setSales(s);
-        setPrev(pv);
-        setNames(n);
-        setProducts(new Map(((pr.data ?? []) as Product[]).map((p) => [p.id, p])));
-        setInv((iv.data ?? []) as unknown as Inv[]);
-        setError("");
-      } catch (e) {
-        if (alive) setError((e as Error).message);
-      }
+        setSales(s); setPrev(pv); setNames(n); setUpdated(new Date());
+      } catch { if (alive) setFailed(true); }
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from.getTime(), to.getTime(), storeId]);
+  }, [from.getTime(), to.getTime(), storeId, again]);
+  useEffect(() => {
+    if (view !== "main") return;
+    let alive = true;
+    fetchStock(storeKey ? storeKey.split(",") : []).then((r) => { if (alive) setStock(r); }).catch(() => { if (alive) setStock([]); });
+    return () => { alive = false; };
+  }, [view, storeKey, again]);
+  const products = useMemo(() => new Map((stock ?? []).map((p) => [p.id, p])), [stock]);
 
   const storeName = (id: string) => stores.find((s) => s.id === id)?.name ?? "Store";
   const done = useMemo(() => (sales ?? []).filter((s) => s.status === "completed"), [sales]);
@@ -122,30 +112,27 @@ const Reports = () => {
   const items = sum(done, itemsOf);
   const discounts = sum(done, (s) => s.discount);
   const avg = done.length ? revenue / done.length : 0;
-  const prevAvg = prevDone.length ? prevRevenue / prevDone.length : 0;
   const pay = takings(sales ?? []);
 
-  // Trend: per hour for one day, per day otherwise; the previous period sits behind as a line.
-  const trend = useMemo(() => {
-    const b: { label: string; revenue: number; previous: number; sales: number }[] = [];
+  // One bar per hour for a single day, per day otherwise.
+  const trend = useMemo<Bar[]>(() => {
     if (single) {
-      for (let h = 0; h < 24; h++) b.push({ label: `${h % 12 || 12}${h < 12 ? "am" : "pm"}`, revenue: 0, previous: 0, sales: 0 });
-      for (const s of done) { const x = b[new Date(s.created_at).getHours()]; x.revenue += s.total; x.sales++; }
-      for (const s of prevDone) b[new Date(s.created_at).getHours()].previous += s.total;
-      const used = b.map((x, i) => (x.revenue || x.previous ? i : -1)).filter((i) => i >= 0);
-      const lo = Math.min(8, ...used), hi = Math.max(20, ...used);
-      return b.slice(lo, hi + 1);
+      const v = Array.from({ length: 24 }, () => 0);
+      for (const s of done) v[new Date(s.created_at).getHours()] += s.total;
+      const used = v.map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
+      const lo = Math.min(9, ...used), hi = Math.max(18, ...used);
+      return v.slice(lo, hi + 1).map((value, i) => ({ key: String(lo + i), label: hour(lo + i), long: `${hour(lo + i)} to ${hour((lo + i + 1) % 24)}`, value }));
     }
-    for (let d = 0; d < spanDays; d++) {
-      const dt = new Date(from.getTime() + d * DAY);
-      b.push({ label: dt.toLocaleDateString("en-NG", spanDays > 10 ? { day: "numeric", month: "short" } : { weekday: "short", day: "numeric" }), revenue: 0, previous: 0, sales: 0 });
-    }
-    const idx = (iso: string, base: number) => Math.floor((dayStart(new Date(iso)).getTime() - base) / DAY);
-    for (const s of done) { const x = b[idx(s.created_at, from.getTime())]; if (x) { x.revenue += s.total; x.sales++; } }
-    for (const s of prevDone) { const x = b[idx(s.created_at, from.getTime() - spanDays * DAY)]; if (x) x.previous += s.total; }
-    return b;
+    const today = ymd(new Date());
+    const by = new Map<string, number>();
+    for (const s of done) { const k = ymd(new Date(s.created_at)); by.set(k, (by.get(k) ?? 0) + s.total); }
+    return Array.from({ length: spanDays }, (_, d) => {
+      const dt = new Date(from); dt.setDate(dt.getDate() + d);
+      const k = ymd(dt);
+      return { key: k, now: k === today, label: spanDays > 8 ? dayMonth(dt) : dt.toLocaleDateString("en-GB", { weekday: "short" }), long: dt.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }), value: by.get(k) ?? 0 };
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sales, prev]);
+  }, [done]);
 
   // Day by day: what each day took, how it was paid, and its receipt range (for checking the cash).
   const daily = useMemo(() => {
@@ -178,20 +165,19 @@ const Reports = () => {
   const groups = useMemo(() => {
     const m = new Map<string, { value: number; qty: number }>();
     for (const p of productStats) { const e = m.get(p.group) ?? { value: 0, qty: 0 }; e.value += p.revenue; e.qty += p.qty; m.set(p.group, e); }
-    const total = [...m.values()].reduce((t, x) => t + x.value, 0) || 1;
-    return [...m.entries()].map(([label, x]) => ({ label, value: x.value, sub: `${Math.round((x.value / total) * 100)}% · ${x.qty} sold` })).sort((a, b) => b.value - a.value).slice(0, 10);
+    return [...m.entries()].map(([label, x]) => ({ label, value: x.value, sub: `${x.qty} sold` })).sort((a, b) => b.value - a.value);
   }, [productStats]);
 
   // In stock but not sold at all in this period.
   const slow = useMemo(() => {
     const sold = new Set(productStats.map((p) => p.key));
-    return inv
-      .filter((i) => i.qty > 0 && (!storeId || i.store_id === storeId) && !sold.has(i.product_id))
-      .map((i) => ({ name: i.products?.name ?? i.product_id, store: storeName(i.store_id), qty: i.qty, value: i.qty * Number(i.price ?? i.products?.base_price ?? 0) }))
+    return (stock ?? [])
+      .filter((i) => i.qty > 0 && (!storeId || i.at === storeId) && !sold.has(i.id))
+      .map((i) => ({ name: i.name, store: storeName(i.at), qty: i.qty, value: i.qty * i.price }))
       .sort((a, b) => b.value - a.value);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inv, productStats, storeId, stores]);
-  const stockValue = inv.filter((i) => i.qty > 0 && (!storeId || i.store_id === storeId)).reduce((t, i) => t + i.qty * Number(i.price ?? i.products?.base_price ?? 0), 0);
+  }, [stock, productStats, storeId, stores]);
+  const stockValue = (stock ?? []).filter((i) => i.qty > 0 && (!storeId || i.at === storeId)).reduce((t, i) => t + i.qty * i.price, 0);
 
   const staff = useMemo(() => {
     const m = new Map<string, { id: string; sales: number; revenue: number; items: number; discounts: number; refunds: number }>();
@@ -212,9 +198,11 @@ const Reports = () => {
     return { g, hours: Array.from({ length: hi - lo + 1 }, (_, i) => lo + i), max: Math.max(1, ...g.flat()) };
   }, [done]);
 
-  const byStore = stores.map((st) => ({ label: st.name, value: sum(done.filter((s) => s.store_id === st.id), (s) => s.total), sub: `${done.filter((s) => s.store_id === st.id).length} sales` })).sort((a, b) => b.value - a.value);
+  const byStore = stores.map((st) => ({ label: shortStore(st.name), value: sum(done.filter((s) => s.store_id === st.id), (s) => s.total), sub: `${done.filter((s) => s.store_id === st.id).length} sales` })).sort((a, b) => b.value - a.value);
 
-  const periodLabel = single ? from.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" }) : `${from.toLocaleDateString("en-NG", { day: "numeric", month: "short" })} – ${new Date(to.getTime() - DAY).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}`;
+  const last = new Date(to.getTime() - DAY);
+  const periodLabel = single ? from.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })
+    : `${from.getMonth() === last.getMonth() ? from.getDate() : from.toLocaleDateString("en-GB", { day: "numeric", month: "long" })} to ${last.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`;
   const fileTag = `${ymd(from)}_to_${ymd(new Date(to.getTime() - DAY))}`;
 
   const exportSales = () => download(`toyes-sales_${fileTag}.csv`, csv([
@@ -233,199 +221,140 @@ const Reports = () => {
     ...daily.map((d) => [d.day, d.sales, d.revenue, d.cash, d.transfer, d.card, d.refunds, d.refundValue, d.first, d.last]),
   ]));
 
-  const kpis = [
-    { label: "Revenue", value: formatPrice(revenue), delta: pct(revenue, prevRevenue), hero: true },
-    { label: "Sales", value: done.length.toLocaleString("en-NG"), delta: pct(done.length, prevDone.length) },
-    { label: "Average sale", value: formatPrice(Math.round(avg)), delta: pct(avg, prevAvg) },
-    { label: "Items sold", value: items.toLocaleString("en-NG"), delta: pct(items, sum(prevDone, itemsOf)) },
-    { label: "Discounts given", value: formatPrice(discounts), sub: revenue ? `${((discounts / (revenue + discounts)) * 100).toFixed(1)}% of sales` : "—" },
-    { label: "Refunds", value: refunded.length.toLocaleString("en-NG"), sub: refunded.length ? formatPrice(sum(refunded, (s) => s.total)) : "None" },
-  ];
+  const change = pct(revenue, prevRevenue);
+  const compared = change === null ? "" : `${change === 0 ? "Same as" : `${change > 0 ? "Up" : "Down"} ${Math.abs(change)}% on`} ${preset === "7d" ? "last week" : single ? "the day before" : `the ${spanDays} days before`}`;
+  const prodRows = [...productStats].sort((a, b) => (prodView === "qty" ? b.qty - a.qty : b.revenue - a.revenue));
+  const tapped = trend.find((b) => b.key === picked);
+  const retry = () => setAgain((n) => n + 1);
+  const wait = failed ? <Failed what="This report" retry={retry} /> : <Blocks rows={6} />;
 
-  const prodRows = prodView === "top" ? [...productStats].sort((a, b) => b.revenue - a.revenue) : [...productStats].sort((a, b) => b.qty - a.qty);
+  const pickers = (
+    <>
+      {isOwner && stores.length > 1 && <Pick bare className={view === "main" ? "" : "q-lap"} label="Store" value={storeId || "all"} onChange={(v) => setStoreId(v === "all" ? "" : v)} options={[{ value: "all", label: "All stores" }, ...stores.map((s) => ({ value: s.id, label: s.name }))]} />}
+      <Pick bare label="Period" value={preset} onChange={(v) => setPreset(v as Preset)} options={PRESETS} />
+    </>
+  );
+  const dates = preset === "custom" && (
+    <div className="mt-2 flex gap-2">
+      <Field label="From" type="date" value={custom.from} max={custom.to} onChange={(e) => e.target.value && setParams({ p: "custom", ...custom, from: e.target.value }, { replace: true })} />
+      <Field label="To" type="date" value={custom.to} min={custom.from} max={ymd(new Date())} onChange={(e) => e.target.value && setParams({ p: "custom", ...custom, to: e.target.value }, { replace: true })} />
+    </div>
+  );
+
+  if (view === "busy") {
+    // How many shades up each hour sits: 0 is no sales, 4 is close to the busiest.
+    const shade = (v: number) => (v <= 0 ? 0 : v > heat.max * 0.75 ? 4 : v > heat.max * 0.5 ? 3 : v > heat.max * 0.25 ? 2 : 1);
+    const perHour = heat.hours.map((h) => ({ h, v: heat.g.reduce((t, r) => t + r[h], 0) })).sort((a, b) => b.v - a.v);
+    const slots = heat.g.flatMap((r, d) => r.map((v, h) => ({ d, h, v }))).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 2);
+    return (
+      <>
+        <Helmet><title>Busy times | Toyes Tech HQ</title></Helmet>
+        <Top title="Busy times" sub={periodLabel} back={`/admin/reports${query}`} asOf={updated}>{pickers}</Top>
+        {dates}
+        <div className="q-g"><Box>
+          {sales === null ? wait : done.length === 0 ? <Empty title="No sales in this period." /> : (
+            <>
+              <p className="q-k">Busiest time</p>
+              <p className="q-mid">Around {hour(perHour[0].h)}</p>
+              <p className="q-k">{slots.map((x) => `${WEEKDAYS[x.d]} at ${hour(x.h)}`).join(" and ")} took the most money. Keep everyone on the floor then.</p>
+              <div className="q-heat" style={{ "--h": heat.hours.length } as React.CSSProperties}>
+                {[1, 2, 3, 4, 5, 6, 0].map((d) => [<span key={d}>{WEEKDAYS[d].slice(0, 3)}</span>, ...heat.hours.map((h) => { const v = heat.g[d][h], c = shade(v), t = `${WEEKDAYS[d]} ${hour(h)}: ${HEAT_WORDS[c]}${v ? `, ${formatPrice(v)}` : ""}`; return <i key={`${d}-${h}`} role="img" aria-label={t} title={t} style={{ background: HEAT[c] }} />; })])}
+                <span />
+                {heat.hours.map((h, i) => <span key={h} className={`h ${i % 2 ? "odd" : ""}`}>{i === 0 || h === 12 || i === heat.hours.length - 1 ? hour(h) : h % 12 || 12}</span>)}
+              </div>
+              <p className="q-leg mt-[18px]">Quiet {HEAT.map((c) => <i key={c} style={{ background: c }} />)} Busy</p>
+            </>
+          )}
+        </Box></div>
+      </>
+    );
+  }
+
+  if (view === "days") {
+    const today = ymd(new Date());
+    const name = (d: string) => (d === today ? "Today" : new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", ""));
+    const open = (d: string) => navigate(d === today ? "/admin/sales" : `/admin/sales?day=${d}`);
+    return (
+      <>
+        <Helmet><title>Day by day | Toyes Tech HQ</title></Helmet>
+        <Top title="Day by day" sub={periodLabel} back={`/admin/reports${query}`} asOf={updated}>{pickers}<button className="q-btn go q-lap" onClick={exportDaily} disabled={!daily.length}>Download</button></Top>
+        {dates}
+        <div className="q-g"><Box className="li">
+          {sales === null ? wait : daily.length === 0 ? <Empty title="No sales in this period." /> : (
+            <>
+              <table className="q-tb q-pick q-lap">
+                <thead><tr><th>Day</th><th className="n">Sales</th><th className="n">Cash</th><th className="n">Transfer</th><th className="n">Card</th><th className="n">Refunds</th><th className="n">Taken</th></tr></thead>
+                <tbody>{daily.map((d) => (
+                  <tr key={d.day} tabIndex={0} title={`Receipts ${d.first} to ${d.last}`} onClick={() => open(d.day)} onKeyDown={(e) => { if (e.key === "Enter") open(d.day); }}>
+                    <td className="whitespace-nowrap"><b>{name(d.day)}</b></td><td className="n">{d.sales}</td><td className="n">{formatPrice(d.cash)}</td><td className="n">{formatPrice(d.transfer)}</td><td className="n">{formatPrice(d.card)}</td>
+                    <td className="n">{d.refunds ? `${d.refunds}, ${formatPrice(d.refundValue)}` : <span className="q-k">None</span>}</td><td className="n"><b>{formatPrice(d.revenue)}</b></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+              <ul className="q-rows q-ph">{daily.map((d) => <Row key={d.day} a={name(d.day)} b={`${plural(d.sales, "sale")}${d.refunds ? `, refunds ${d.refunds}, ${formatPrice(d.refundValue)}` : ""}`} v={formatPrice(d.revenue)} onClick={() => open(d.day)} />)}</ul>
+              <div className="q-ph fx pb-3"><button className="q-btn" onClick={exportDaily}>Download for Excel</button></div>
+            </>
+          )}
+        </Box></div>
+      </>
+    );
+  }
 
   return (
-    <div className="space-y-6">
+    <>
       <Helmet><title>Reports | Toyes Tech HQ</title></Helmet>
-      <PageHeader
-        title="Reports"
-        subtitle={<>{periodLabel}{storeId ? ` · ${storeName(storeId)}` : isOwner ? " · all stores" : ""}</>}
-        actions={<button onClick={exportSales} disabled={!sales?.length} className={btn.secondary}><Upload className="h-4 w-4" /> Download sales (Excel)</button>}
-      />
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="max-w-full overflow-x-auto [&_button]:whitespace-nowrap">
-          <Segmented value={preset} onChange={(v) => setPreset(v as Preset)} options={[
-            { value: "today", label: "Today" }, { value: "yesterday", label: "Yesterday" }, { value: "7d", label: "7 days" }, { value: "30d", label: "30 days" },
-            { value: "month", label: "This month" }, { value: "lastmonth", label: "Last month" }, { value: "custom", label: "Pick dates" },
-          ]} />
+      <Top title="Reports" sub={periodLabel} asOf={updated}>
+        {pickers}
+        <button className="q-btn q-lap" onClick={() => navigate(`/admin/reports/busy${query}`)}>Busy times</button>
+        <button className="q-btn q-lap" onClick={() => navigate(`/admin/reports/days${query}`)}>Day by day</button>
+        <button className="q-btn go q-lap" onClick={exportSales} disabled={!sales?.length}>Download</button>
+      </Top>
+      {dates}
+      {sales === null ? <div className="q-g"><Box s={10} m={12}>{wait}</Box>{!failed && <Box s={14} m={12}><Blocks rows={5} /></Box>}</div> : (
+        <div className="q-g">
+          <Box s={10} m={12} o={1} className="A">
+            <p className="q-k">Taken {single ? (preset === "today" ? "today" : `on ${dayMonth(from)}`) : `in ${spanDays} days`}</p>
+            <p className={`q-big rep ${lenCls(revenue)}`}>{formatPrice(revenue)}</p>
+            <p className="q-k">{compared}</p>
+            <div className="q-stats">
+              <div><small>Sales</small><p className="q-fig">{done.length.toLocaleString("en-NG")}</p></div>
+              <div><small>Average sale</small><p className="q-fig">{formatPrice(Math.round(avg))}</p></div>
+              <div><small>Items sold</small><p className="q-fig">{items.toLocaleString("en-NG")}</p></div>
+              <div><small>Refunds</small><p className="q-fig">{refunded.length ? formatPrice(sum(refunded, (s) => s.total)) : "None"}</p></div>
+              {discounts > 0 && <div><small>Discounts given</small><p className="q-fig">{formatPrice(discounts)}</p></div>}
+            </div>
+            <div className="q-ph fx"><button className="q-btn" onClick={() => navigate(`/admin/reports/busy${query}`)}>Busy times</button><button className="q-btn" onClick={() => navigate(`/admin/reports/days${query}`)}>Day by day</button></div>
+          </Box>
+          <Box s={14} m={12} o={2}>
+            <div className="q-wk"><p>Taken each {single ? "hour" : "day"}</p><p className="q-k text-right" aria-live="polite">{tapped ? <>{tapped.long}, <span className="text-[#111114]">{formatPrice(tapped.value)}</span></> : `Tap ${single ? "an hour" : "a day"} for the full amount`}</p></div>
+            <Bars bars={trend} picked={picked} onPick={setPicked} />
+          </Box>
+          <Box s={8} m={12} o={3} className="pad" title="What sells" action={groups.length > 4 && <button className="q-lk" aria-expanded={allGroups} onClick={() => setAllGroups(!allGroups)}>{allGroups ? "Show less" : `See all ${groups.length}`}</button>}>
+            {groups.length ? <Lines rows={allGroups ? groups : groups.slice(0, 4)} /> : <Empty title="No sales in this period." />}
+          </Box>
+          <Box s={8} m={12} o={4} title="Best products" action={<button className="q-lk" onClick={() => setAllProducts(true)}>See all</button>}>
+            {productStats.length ? <ul className="q-rows">{[...productStats].sort((a, b) => b.revenue - a.revenue).slice(0, 4).map((p) => <Row key={p.key} a={p.name} b={`${p.qty.toLocaleString("en-NG")} sold`} v={formatPrice(p.revenue)} />)}</ul> : <Empty title="No sales in this period." />}
+          </Box>
+          <div className="q-col" style={{ "--s": 8, "--m": 24, "--o": 5 } as React.CSSProperties}>
+            {isOwner && !storeId && stores.length > 1 && <Box title="Stores" className="pad"><Lines rows={byStore} /></Box>}
+            <Box title="How they paid" className="pad"><KV k="Cash, after change">{formatPrice(pay.cash)}</KV><KV k="Transfer">{formatPrice(pay.transfer)}</KV><KV k="Card">{formatPrice(pay.card)}</KV></Box>
+          </div>
+          <Box s={16} m={24} o={6} title="Sellers">
+            {staff.length ? <ul className="q-rows">{staff.map((s) => <Row key={s.id} a={names.get(s.id) ?? "Staff"} b={[plural(s.sales, "sale"), `average ${formatPrice(Math.round(s.revenue / Math.max(1, s.sales)))}`, s.discounts > 0 && `${formatPrice(s.discounts)} discount`, s.refunds > 0 && plural(s.refunds, "refund")].filter(Boolean).join(", ")} v={formatPrice(s.revenue)} to={`/admin/staff/${s.id}`} />)}</ul> : <Empty title="No sales in this period." />}
+          </Box>
+          <Box s={8} m={24} o={7} className="A">
+            <p className="q-k">Stock on the shelf</p>
+            {stock === null ? <Blocks rows={2} /> : <><p className={`q-mid ${lenCls(stockValue)}`}>{formatPrice(stockValue)}</p><p className="q-k">At selling price</p><div className="mt-auto pt-6"><ul className="q-rows border-t border-[#ECEAE6]"><Row a="Not selling" b="In stock, none sold" v={plural(slow.length, "product")} onClick={() => { setProdView("slow"); setAllProducts(true); }} /></ul></div></>}
+          </Box>
+          <div className="q-ph" style={{ order: 8 }}><button className="q-btn w" onClick={exportSales} disabled={!sales.length}>Download for Excel</button></div>
         </div>
-        {preset === "custom" && (
-          <div className="flex items-center gap-2">
-            <input type="date" value={custom.from} max={custom.to} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} className={`${field} w-auto py-2`} aria-label="From" />
-            <span className="text-sm text-ink/60">to</span>
-            <input type="date" value={custom.to} min={custom.from} max={ymd(new Date())} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} className={`${field} w-auto py-2`} aria-label="To" />
-          </div>
-        )}
-        {isOwner && stores.length > 1 && (
-          <select value={storeId} onChange={(e) => setStoreId(e.target.value)} className={`${field} !w-auto py-2`} aria-label="Store">
-            <option value="">All stores</option>
-            {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        )}
-      </div>
-
-      {error && <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {kpis.map((k) => (
-          <div key={k.label} className={`rounded-2xl border p-4 shadow-[0_1px_2px_rgba(16,16,20,0.04)] ${k.hero ? "border-transparent bg-gradient-to-br from-[#E11414] to-[#9F0E0E] text-white" : "border-line bg-white"}`}>
-            <p className={`text-[13px] font-medium ${k.hero ? "text-white/75" : "text-ink/70"}`}>{k.label}</p>
-            <p className="mt-2 font-display text-[24px] font-extrabold leading-none tracking-tight tabular-nums">{sales === null ? "…" : k.value}</p>
-            <p className={`mt-2 text-xs font-semibold ${k.hero ? "text-white/80" : "text-ink/70"}`}>
-              {"delta" in k ? (k.delta === null ? "Nothing to compare" : <><span className={k.hero ? "" : k.delta >= 0 ? "text-emerald-700" : "text-red-600"}>{k.delta >= 0 ? "▲" : "▼"} {Math.abs(k.delta)}%</span> vs before</>) : k.sub}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      <Panel title={single ? "Revenue by hour" : "Revenue by day"} action={<span className="flex items-center gap-3 text-xs text-ink/70"><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-primary" />This period</span><span className="flex items-center gap-1.5"><span className="h-0.5 w-3 bg-ink/40" />Period before</span></span>}>
-        {sales === null ? <SkeletonRows rows={5} /> : (
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={trend} margin={{ top: 8, right: 4, left: 4, bottom: 0 }} barCategoryGap="25%">
-                <CartesianGrid vertical={false} stroke="#EEECEA" />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "#6B6B70" }} interval="preserveStartEnd" minTickGap={8} />
-                <YAxis tickLine={false} axisLine={false} width={56} tick={{ fontSize: 11, fill: "#6B6B70" }} tickFormatter={short} />
-                <Tooltip cursor={{ fill: "rgba(17,17,20,0.04)" }} content={({ active, payload }) => active && payload?.length ? (
-                  <div className="rounded-xl border border-line bg-white px-3 py-2 text-xs shadow-lg">
-                    <p className="font-bold">{payload[0].payload.label}</p>
-                    <p className="tabular-nums">{formatPrice(payload[0].payload.revenue)} · {payload[0].payload.sales} sale{payload[0].payload.sales === 1 ? "" : "s"}</p>
-                    <p className="tabular-nums text-ink/60">Before: {formatPrice(payload[0].payload.previous)}</p>
-                  </div>
-                ) : null} />
-                <Bar dataKey="revenue" fill="#E11414" radius={[4, 4, 0, 0]} maxBarSize={32} />
-                <Line dataKey="previous" stroke="#111114" strokeOpacity={0.35} strokeWidth={2} dot={false} type="monotone" />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        )}
+      )}
+      <Panel open={allProducts} onClose={() => setAllProducts(false)} title="Products" sub={periodLabel}>
+        <div className="-mx-3.5 my-2 overflow-x-auto"><Seg label="Show" value={prodView} onChange={(v) => setProdView(v)} options={[{ value: "top", label: "Most money" }, { value: "qty", label: "Most sold" }, { value: "slow", label: "Not selling" }]} /></div>
+        {prodView === "slow" ? (slow.length ? <ul className="q-rows">{slow.slice(0, 100).map((p, i) => <Row key={i} a={p.name} b={`${p.qty} in stock${!storeId && isOwner ? `, ${shortStore(p.store)}` : ""}`} v={formatPrice(p.value)} />)}</ul> : <Empty title="Everything in stock sold at least once." />)
+          : prodRows.length ? <ul className="q-rows">{prodRows.slice(0, 100).map((p) => <Row key={p.key} a={p.name} b={`${p.qty} sold, ${formatPrice(Math.round(p.revenue / Math.max(1, p.qty)))} each`} v={formatPrice(p.revenue)} />)}</ul> : <Empty title="No sales in this period." />}
       </Panel>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title="How customers paid">
-          <Bars rows={[{ label: "Cash", value: pay.cash }, { label: "Transfer", value: pay.transfer }, { label: "Card / POS", value: pay.card }]} />
-          <p className="mt-4 text-xs text-ink/60">Cash is after change given.</p>
-        </Panel>
-        <Panel title="What sells" action={<span className="text-xs text-ink/70">by type</span>}>
-          {groups.length ? <Bars rows={groups} /> : <p className="text-sm text-ink/70">No sales in this period.</p>}
-        </Panel>
-        {isOwner && !storeId && stores.length > 1 ? (
-          <Panel title="By store"><Bars rows={byStore} /></Panel>
-        ) : (
-          <Panel title="Stock on hand">
-            <p className="font-display text-[28px] font-extrabold tabular-nums">{formatPrice(stockValue)}</p>
-            <p className="mt-1 text-sm text-ink/70">Value of items in stock at selling price.</p>
-            <p className="mt-4 text-sm"><span className="font-bold">{slow.length}</span> <span className="text-ink/70">products in stock didn't sell at all in this period.</span></p>
-          </Panel>
-        )}
-      </div>
-
-      <Panel title="Products" padded={false} action={<div className="[&_button]:whitespace-nowrap"><Segmented value={prodView} onChange={(v) => setProdView(v as typeof prodView)} options={[{ value: "top", label: "Top earners" }, { value: "qty", label: "Most sold" }, { value: "slow", label: "Not selling" }]} /></div>}>
-        {sales === null ? <SkeletonRows rows={6} /> : prodView === "slow" ? (
-          slow.length === 0 ? <EmptyState icon={Package} title="Everything in stock sold at least once">Nice.</EmptyState> : (
-            <div className={`${table.wrap} max-h-[28rem]`}>
-              <table className={`${table.table} whitespace-nowrap`}>
-                <thead className={table.thead}><tr><th className={table.th}>Product</th>{(!storeId && isOwner) && <th className={table.th}>Store</th>}<th className={`${table.th} text-right`}>In stock</th><th className={`${table.th} text-right`}>Value sitting</th></tr></thead>
-                <tbody>{slow.slice(0, 100).map((p, i) => (
-                  <tr key={i} className={table.tr}><td className={table.td}>{p.name}</td>{(!storeId && isOwner) && <td className={`${table.td} text-ink/70`}>{p.store}</td>}<td className={table.num}>{p.qty}</td><td className={table.num}>{formatPrice(p.value)}</td></tr>
-                ))}</tbody>
-              </table>
-            </div>
-          )
-        ) : prodRows.length === 0 ? <EmptyState icon={Tag} title="No sales in this period" /> : (
-          <div className={`${table.wrap} max-h-[28rem]`}>
-            <table className={`${table.table} whitespace-nowrap`}>
-              <thead className={table.thead}><tr><th className={table.th}>#</th><th className={table.th}>Product</th><th className={table.th}>Type</th><th className={`${table.th} text-right`}>Sold</th><th className={`${table.th} text-right`}>Avg price</th><th className={`${table.th} text-right`}>Revenue</th><th className={`${table.th} text-right`}>Share</th></tr></thead>
-              <tbody>{prodRows.slice(0, 100).map((p, i) => (
-                <tr key={p.key} className={table.tr}>
-                  <td className={`${table.td} text-ink/50`}>{i + 1}</td>
-                  <td className={`${table.td} font-semibold`}>{p.name}</td>
-                  <td className={`${table.td} text-ink/70`}>{p.group}</td>
-                  <td className={table.num}>{p.qty}</td>
-                  <td className={table.num}>{formatPrice(Math.round(p.revenue / Math.max(1, p.qty)))}</td>
-                  <td className={table.num}>{formatPrice(p.revenue)}</td>
-                  <td className={table.num}>{revenue ? `${((p.revenue / (revenue + discounts)) * 100).toFixed(1)}%` : "—"}</td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Staff" padded={false} action={<Users className="h-4 w-4 text-ink/50" />}>
-          {staff.length === 0 ? <EmptyState icon={Users} title="No sales in this period" /> : (
-            <div className={table.wrap}>
-              <table className={`${table.table} whitespace-nowrap`}>
-                <thead className={table.thead}><tr><th className={table.th}>Name</th><th className={`${table.th} text-right`}>Sales</th><th className={`${table.th} text-right`}>Revenue</th><th className={`${table.th} text-right`}>Avg</th><th className={`${table.th} text-right`}>Discounts</th><th className={`${table.th} text-right`}>Refunds</th></tr></thead>
-                <tbody>{staff.map((s) => (
-                  <tr key={s.id} className={table.tr}>
-                    <td className={`${table.td} font-semibold`}>{names.get(s.id) ?? "Staff"}</td>
-                    <td className={table.num}>{s.sales}</td>
-                    <td className={table.num}>{formatPrice(s.revenue)}</td>
-                    <td className={table.num}>{formatPrice(Math.round(s.revenue / Math.max(1, s.sales)))}</td>
-                    <td className={`${table.num} ${s.discounts > 0 ? "text-amber-700" : ""}`}>{formatPrice(s.discounts)}</td>
-                    <td className={`${table.num} ${s.refunds > 0 ? "text-red-600" : ""}`}>{s.refunds}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          )}
-        </Panel>
-
-        <Panel title="Busiest times" action={<Clock className="h-4 w-4 text-ink/50" />}>
-          {done.length === 0 ? <p className="text-sm text-ink/70">No sales in this period.</p> : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-separate border-spacing-[3px] text-[10px]">
-                <thead><tr><th />{heat.hours.map((h) => <th key={h} className="font-semibold text-ink/50">{h % 12 || 12}{h < 12 ? "a" : "p"}</th>)}</tr></thead>
-                <tbody>{[1, 2, 3, 4, 5, 6, 0].map((d) => (
-                  <tr key={d}>
-                    <td className="pr-1 font-semibold text-ink/60">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]}</td>
-                    {heat.hours.map((h) => { const v = heat.g[d][h]; return (
-                      <td key={h} title={`${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]} ${h % 12 || 12}${h < 12 ? "am" : "pm"}: ${formatPrice(v)}`} className="h-6 min-w-[18px] rounded" style={{ background: v ? `rgba(225,20,20,${0.12 + 0.88 * (v / heat.max)})` : "#F4F3F2" }} />
-                    ); })}
-                  </tr>
-                ))}</tbody>
-              </table>
-              <p className="mt-3 text-xs text-ink/60">Darker = more money taken. Use it to plan staff and breaks.</p>
-            </div>
-          )}
-        </Panel>
-      </div>
-
-      <Panel title={<>Day by day <span className="ml-1 text-xs font-medium text-ink/60">tap a day to see its receipts</span></>} padded={false} action={<button onClick={exportDaily} disabled={!daily.length} className={btn.ghost}><Upload className="h-3.5 w-3.5" /> Download</button>}>
-        {daily.length === 0 ? <EmptyState icon={TrendingUp} title="No sales in this period" /> : (
-          <div className={table.wrap}>
-            <table className={`${table.table} whitespace-nowrap`}>
-              <thead className={table.thead}><tr><th className={table.th}>Day</th><th className={`${table.th} text-right`}>Sales</th><th className={`${table.th} text-right`}>Revenue</th><th className={`${table.th} text-right`}>Cash</th><th className={`${table.th} text-right`}>Transfer</th><th className={`${table.th} text-right`}>Card</th><th className={`${table.th} text-right`}>Refunds</th><th className={table.th}>Receipts</th></tr></thead>
-              <tbody>{daily.map((d) => (
-                <tr key={d.day} className={`${table.tr} cursor-pointer`} onClick={() => navigate(`/admin/sales?day=${d.day}`)} title="See every receipt for this day">
-                  <td className={`${table.td} font-semibold`}>{new Date(d.day + "T12:00:00").toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" })}</td>
-                  <td className={table.num}>{d.sales}</td>
-                  <td className={table.num}>{formatPrice(d.revenue)}</td>
-                  <td className={table.num}>{formatPrice(d.cash)}</td>
-                  <td className={table.num}>{formatPrice(d.transfer)}</td>
-                  <td className={table.num}>{formatPrice(d.card)}</td>
-                  <td className={`${table.num} ${d.refunds ? "text-red-600" : ""}`}>{d.refunds ? `${d.refunds} · ${formatPrice(d.refundValue)}` : "—"}</td>
-                  <td className={`${table.td} whitespace-nowrap text-xs text-ink/60`}>{d.first === d.last ? d.first : `${d.first} → ${d.last.split("-").pop()}`}</td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
-    </div>
+    </>
   );
 };
 

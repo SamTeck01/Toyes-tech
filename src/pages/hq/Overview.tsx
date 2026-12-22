@@ -1,264 +1,169 @@
-import { useEffect, useMemo, useState } from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { useHQ } from "@/hq/HQContext";
-import { fetchSales, fetchStaffNames, takings, startOfDay, type SaleRow } from "@/hq/data";
+import { fetchSales, fetchStaffNames, fetchStock, takings, startOfDay, saleTitle, ymd, type SaleRow, type StockRow } from "@/hq/data";
 import { supabase } from "@/lib/supabase";
 import { formatPrice } from "@/lib/format";
-import { PageHeader, Panel, Pill, EmptyState, SkeletonRows, btn, Segmented } from "@/components/hq/kit";
-import { TrendingUp, CreditCard, ShoppingBag, Package, MapPin, Tag, Users } from "@/components/icons";
+import { Top, Box, Row, Pick, Bars, Blocks, Failed, Empty, Ic, PAY, clock, dayMonth, first, lenCls, plural, shortStore, span, type Bar } from "@/components/hq/ui";
 
-/** "Mr Toye" → "Mr Toye", "Tolu Ade" → "Tolu": keep titles with the name they belong to. */
-const TITLES = /^(mr|mrs|ms|miss|dr|chief|engr|alhaji|alhaja|pastor|prof|barr|sir)\.?$/i;
-const greetName = (full: string) => {
-  const parts = full.trim().split(/\s+/);
-  return TITLES.test(parts[0] ?? "") ? parts.slice(0, 2).join(" ") : parts[0] ?? "";
-};
+type Owed = { id: string; customer: string; store_id: string; left: number; since: string };
+const live = (xs: SaleRow[]) => xs.filter((s) => s.status === "completed");
+const sum = (xs: SaleRow[]) => xs.reduce((t, s) => t + s.total, 0);
 
-/** Live view across all stores the signed-in person can see. Refreshes every 15 seconds. */
+/** The day so far, what needs a decision, and the week. Today refreshes every 15 seconds. */
 const Overview = () => {
-  const { me, stores, isOwner } = useHQ();
-  const [range, setRange] = useState<"today" | "7d" | "30d">("today");
-  const days = range === "today" ? 1 : range === "7d" ? 7 : 30;
-  const [sales, setSales] = useState<SaleRow[] | null>(null);
-  const [prev, setPrev] = useState<SaleRow[]>([]);
+  const { stores, isOwner, storeId, setStoreId } = useHQ();
+  const [today, setToday] = useState<SaleRow[] | null>(null);
+  const [past, setPast] = useState<SaleRow[] | null>(null); // the 13 days before today
   const [names, setNames] = useState<Map<string, string>>(new Map());
-  const [lowStock, setLowStock] = useState<{ store_id: string; qty: number; products: { name: string } | null }[]>([]);
-  const [error, setError] = useState("");
+  const [owed, setOwed] = useState<Owed[] | null>(null);
+  const [stock, setStock] = useState<StockRow[] | null>(null);
+  const [bad, setBad] = useState({ today: false, past: false, needs: false });
   const [updated, setUpdated] = useState<Date | null>(null);
+  const [day, setDay] = useState(ymd(new Date()));
+  const [picked, setPicked] = useState("");
+  const [photo, setPhoto] = useState<{ id: string; image: string | null } | null>(null);
+  const storeKey = stores.map((s) => s.id).join();
 
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      try {
-        const [s, pv, n, inv] = await Promise.all([
-          fetchSales({ from: startOfDay(days - 1), limit: 20000 }),
-          fetchSales({ from: startOfDay(days * 2 - 1), to: startOfDay(days - 1), limit: 20000 }),
-          fetchStaffNames(),
-          supabase!.from("inventory").select("store_id,qty,low_stock_at,products(name)").order("qty").limit(200),
-        ]);
-        if (!alive) return;
-        setSales(s);
-        setPrev(pv);
-        setNames(n);
-        setLowStock(((inv.data ?? []) as unknown as { store_id: string; qty: number; low_stock_at: number; products: { name: string } | null }[]).filter((i) => i.qty <= i.low_stock_at));
-        setUpdated(new Date());
-        setError("");
-      } catch (e) {
-        if (alive) setError((e as Error).message);
-      }
-    };
-    void load();
-    const t = setInterval(load, 15000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [days]);
+  const loadToday = useCallback(async () => {
+    try {
+      const [s, n] = await Promise.all([fetchSales({ from: startOfDay(0), limit: 20000 }), fetchStaffNames()]);
+      setToday(s); setNames(n); setUpdated(new Date()); setDay(ymd(new Date()));
+      setBad((b) => ({ ...b, today: false }));
+    } catch { setBad((b) => ({ ...b, today: true })); }
+  }, []);
+  const loadPast = useCallback(async () => {
+    try {
+      setPast(await fetchSales({ from: startOfDay(13), to: startOfDay(0), limit: 20000 }));
+      setBad((b) => ({ ...b, past: false }));
+    } catch { setBad((b) => ({ ...b, past: true })); }
+  }, []);
+  const loadNeeds = useCallback(async () => {
+    try {
+      const [o, c, st] = await Promise.all([
+        supabase!.from("bulk_orders").select("id,customer_id,store_id,total,paid,created_at").eq("status", "open").order("created_at").limit(1000),
+        supabase!.from("customers").select("id,name"),
+        fetchStock(storeKey ? storeKey.split(",") : []),
+      ]);
+      if (o.error || c.error) throw o.error ?? c.error;
+      const who = new Map((c.data ?? []).map((x) => [x.id as string, x.name as string]));
+      setOwed((o.data ?? []).map((x) => ({ id: x.id, customer: who.get(x.customer_id) ?? "Customer", store_id: x.store_id, left: Number(x.total) - Number(x.paid), since: x.created_at })).filter((x) => x.left > 0));
+      setStock(st);
+      setBad((b) => ({ ...b, needs: false }));
+    } catch { setBad((b) => ({ ...b, needs: true })); }
+  }, [storeKey]);
 
-  const done = (sales ?? []).filter((s) => s.status === "completed");
-  const revenue = done.reduce((t, s) => t + s.total, 0);
-  const prevDone = prev.filter((x) => x.status === "completed");
-  const prevRevenue = prevDone.reduce((t, x) => t + x.total, 0);
-  const items = done.reduce((t, x) => t + x.sale_lines.reduce((a, l) => a + l.quantity, 0), 0);
-  const discounts = done.reduce((t, x) => t + x.discount, 0);
-  const avg = done.length ? revenue / done.length : 0;
-  const change = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
-  const periodWord = range === "today" ? "yesterday" : `previous ${days} days`;
+  useEffect(() => { void loadToday(); const t = setInterval(() => void loadToday(), 15_000); return () => clearInterval(t); }, [loadToday]);
+  // Earlier days hardly change: every five minutes, and when a new day starts.
+  useEffect(() => { void loadPast(); const t = setInterval(() => void loadPast(), 300_000); return () => clearInterval(t); }, [loadPast, day]);
+  useEffect(() => { void loadNeeds(); const t = setInterval(() => void loadNeeds(), 120_000); return () => clearInterval(t); }, [loadNeeds]);
 
-  // Revenue over time: per hour for today, per day otherwise.
-  const series = useMemo(() => {
-    const buckets: { label: string; key: string; revenue: number; sales: number }[] = [];
-    if (range === "today") {
-      for (let h = 8; h <= 21; h++) buckets.push({ key: String(h), label: `${h % 12 || 12}${h < 12 ? "am" : "pm"}`, revenue: 0, sales: 0 });
-    } else {
-      for (let d = days - 1; d >= 0; d--) {
-        const dt = new Date(startOfDay(d));
-        buckets.push({ key: dt.toDateString(), label: dt.toLocaleDateString("en-NG", days > 7 ? { day: "numeric", month: "short" } : { weekday: "short" }), revenue: 0, sales: 0 });
-      }
-    }
-    for (const x of done) {
-      const dt = new Date(x.created_at);
-      const k = range === "today" ? String(Math.min(21, Math.max(8, dt.getHours()))) : dt.toDateString();
-      const b = buckets.find((y) => y.key === k);
-      if (b) { b.revenue += x.total; b.sales += 1; }
-    }
-    return buckets;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sales, range]);
-
-  const topProducts = useMemo(() => {
-    const m = new Map<string, { name: string; qty: number; revenue: number }>();
-    for (const x of done) for (const l of x.sale_lines) {
-      const k = l.product_id ?? `q:${l.name}`;
-      const e = m.get(k) ?? { name: l.name, qty: 0, revenue: 0 };
-      e.qty += l.quantity; e.revenue += l.unit_price * l.quantity; m.set(k, e);
-    }
-    return [...m.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 6);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sales]);
+  const mine = useCallback((s: { store_id: string }) => !storeId || s.store_id === storeId, [storeId]);
   const storeName = (id: string) => stores.find((s) => s.id === id)?.name ?? "Store";
-  const quickCount = done.filter((s) => s.sale_lines.some((l) => !l.product_id)).length;
+  const now = useMemo(() => (today ?? []).filter(mine), [today, mine]);
+  const old = useMemo(() => live((past ?? []).filter(mine)), [past, mine]);
+  const taken = sum(live(now));
+  const pay = takings(now);
+  const count = live(now).length;
 
-  const hour = new Date().getHours();
-  const best = [...stores].map((st) => ({ st, total: done.filter((s) => s.store_id === st.id).reduce((t, s) => t + s.total, 0) })).sort((a, b) => b.total - a.total);
-  const top = best[0]?.total || 1;
+  const week = useMemo<Bar[]>(() => Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(startOfDay(6 - i));
+    const k = ymd(d);
+    const list = i === 6 ? live(now) : old.filter((s) => ymd(new Date(s.created_at)) === k);
+    return { key: k, now: i === 6, label: d.toLocaleDateString("en-GB", { weekday: "short" }), long: d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }), value: sum(list) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [now, old, day]);
+  const weekTotal = week.reduce((t, b) => t + b.value, 0);
+  const before = sum(old.filter((s) => s.created_at < startOfDay(6)));
+  const change = before > 0 ? Math.round(((weekTotal - before) / before) * 100) : null;
+  const yesterday = week[5].value;
+  const tapped = week.find((b) => b.key === picked);
+
+  const best = useMemo(() => {
+    const m = new Map<string, { id: string; name: string; qty: number; value: number }>();
+    for (const s of [...live(now), ...old.filter((x) => x.created_at >= startOfDay(6))]) for (const l of s.sale_lines) {
+      if (!l.product_id) continue;
+      const e = m.get(l.product_id) ?? { id: l.product_id, name: l.name, qty: 0, value: 0 };
+      e.qty += l.quantity; e.value += l.quantity * l.unit_price; m.set(l.product_id, e);
+    }
+    return [...m.values()].sort((a, b) => b.value - a.value)[0];
+  }, [now, old]);
+  useEffect(() => {
+    if (!best?.id) return;
+    let on = true;
+    void supabase!.from("products").select("id,image").eq("id", best.id).maybeSingle().then(({ data }) => { if (on) setPhoto({ id: best.id, image: data?.image ?? null }); });
+    return () => { on = false; };
+  }, [best?.id]);
+
+  const debts = (owed ?? []).filter(mine).sort((a, b) => b.left - a.left);
+  const here = (stock ?? []).filter((r) => !storeId || r.at === storeId);
+  const out = here.filter((r) => r.qty <= 0), low = here.filter((r) => r.qty > 0 && r.qty <= r.low);
+  const where = (rows: StockRow[]) => { const ids = new Set(rows.map((r) => r.at)); return ids.size === 1 ? storeName([...ids][0]) : `${ids.size} stores`; };
+  const stockLink = (rows: StockRow[], f: string) => {
+    const by = new Map<string, number>(); rows.forEach((r) => by.set(r.at, (by.get(r.at) ?? 0) + 1));
+    return `/admin/inventory?show=${f}&store=${[...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ""}`;
+  };
+  const debtRows = debts.slice(0, 4 - Number(out.length > 0) - Number(low.length > 0));
+  const image = photo && photo.id === best?.id ? photo.image : null;
 
   return (
-    <div className="space-y-6">
-      <Helmet><title>Overview | Toyes Tech HQ</title></Helmet>
-      <PageHeader
-        title={`Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}, ${greetName(me?.full_name ?? "")}`}
-        subtitle={<span className="inline-flex items-center gap-2"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" /></span>Live across {isOwner ? "all stores" : "your store"}{updated ? ` · updated ${updated.toLocaleTimeString("en-NG", { timeStyle: "short" })}` : ""}</span>}
-        actions={<Link to="/pos" className={btn.primary}><CreditCard className="h-4 w-4" /> Open POS</Link>}
-      />
-      {error && <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+    <>
+      <Helmet><title>Home | Toyes Tech HQ</title></Helmet>
+      <Top title={new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} asOf={updated}>
+        {isOwner && stores.length > 1 && <Pick bare label="Store" value={storeId || "all"} onChange={(v) => setStoreId(v === "all" ? "" : v)} options={[{ value: "all", label: "All stores" }, ...stores.map((s) => ({ value: s.id, label: s.name }))]} />}
+        <Link to="/admin/products?new=1" className="q-btn q-lap">Add a product</Link>
+        <Link to="/admin/inventory/arrived" className="q-btn go q-lap">Stock arrived</Link>
+      </Top>
 
-      {isOwner && stores.length === 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white p-6 shadow-[0_1px_2px_rgba(16,16,20,0.04)]">
-          <div>
-            <p className="font-display text-xl font-extrabold">Let's set up your stores</p>
-            <p className="mt-1 text-sm text-ink/70">Add stores → add stock → add staff → sign in on each store's laptop at /pos.</p>
-          </div>
-          <Link to="/admin/stores" className={btn.primary}><MapPin className="h-4 w-4" /> Add your first store</Link>
-        </div>
-      )}
+      {isOwner && stores.length === 0 && <Box className="mt-4"><h2>Set up your stores</h2><p className="q-k">Add a store, then its stock and staff. Then sign in on each store's laptop at /pos.</p><Link to="/admin/stores" className="q-btn go mt-4">Add your first store</Link></Box>}
 
-      {/* The jobs people do every day, one tap away. */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          { to: "/admin/products?new=1", icon: Tag, title: "Add a product", sub: "Photo, price and stock" },
-          { to: "/admin/inventory?snap=1", icon: Package, title: "Stock arrived", sub: "Snap the receipt" },
-          { to: "/admin/staff?new=1", icon: Users, title: "Add staff", sub: "Cashier or manager" },
-          { to: "/admin/sales", icon: TrendingUp, title: "Today's sales", sub: "Receipts and refunds" },
-        ].map((a) => (
-          <Link key={a.title} to={a.to} className="group flex items-center gap-3 rounded-2xl border border-line bg-white p-4 shadow-[0_1px_2px_rgba(16,16,20,0.04)] transition hover:-translate-y-0.5 hover:border-ink/20 hover:shadow-md">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-white"><a.icon className="h-5 w-5" /></span>
-            <span className="min-w-0"><span className="block text-[15px] font-bold leading-tight">{a.title}</span><span className="block truncate text-xs text-ink/70">{a.sub}</span></span>
-          </Link>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-lg font-extrabold">Performance</h2>
-        <Segmented value={range} onChange={(v) => { setSales(null); setRange(v as typeof range); }} options={[{ value: "today", label: "Today" }, { value: "7d", label: "7 days" }, { value: "30d", label: "30 days" }]} />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        {[
-          { label: "Revenue", value: formatPrice(revenue), delta: change(revenue, prevRevenue), hero: true },
-          { label: "Sales", value: done.length.toLocaleString("en-NG"), delta: change(done.length, prevDone.length) },
-          { label: "Average sale", value: formatPrice(Math.round(avg)), delta: change(avg, prevDone.length ? prevRevenue / prevDone.length : 0) },
-          { label: "Items sold", value: items.toLocaleString("en-NG"), sub: discounts > 0 ? `${formatPrice(discounts)} given as discount` : "No discounts given" },
-        ].map((k) => (
-          <div key={k.label} className={`rounded-2xl border p-5 shadow-[0_1px_2px_rgba(16,16,20,0.04)] ${k.hero ? "border-transparent bg-gradient-to-br from-[#E11414] to-[#9F0E0E] text-white" : "border-line bg-white"}`}>
-            <p className={`text-[13px] font-medium ${k.hero ? "text-white/75" : "text-ink/70"}`}>{k.label}</p>
-            <p className="mt-2 font-display text-[28px] font-extrabold leading-none tracking-tight tabular-nums">{sales === null ? "…" : k.value}</p>
-            <p className={`mt-2.5 text-xs font-semibold ${k.hero ? "text-white/80" : "text-ink/70"}`}>
-              {"delta" in k && k.delta !== undefined
-                ? k.delta === null ? (range === "today" ? "No sales yesterday" : `No sales in the ${periodWord}`) : <><span className={k.hero ? "" : k.delta >= 0 ? "text-emerald-700" : "text-red-600"}>{k.delta >= 0 ? "▲" : "▼"} {Math.abs(k.delta)}%</span> vs {periodWord}</>
-                : k.sub}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title={range === "today" ? "Revenue by hour" : "Revenue by day"} className="lg:col-span-2">
-          {sales === null ? <SkeletonRows rows={5} /> : (
-            <div className="h-64" role="img" aria-label={`Revenue chart: ${series.map((b) => `${b.label} ${formatPrice(b.revenue)}`).join(", ")}`}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={series} margin={{ top: 8, right: 4, left: 4, bottom: 0 }} barCategoryGap="28%">
-                  <CartesianGrid vertical={false} stroke="#EEECEA" />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "#6B6B70" }} interval={days > 7 ? 3 : 0} />
-                  <YAxis tickLine={false} axisLine={false} width={56} tick={{ fontSize: 11, fill: "#6B6B70" }} tickFormatter={(v: number) => (v >= 1e6 ? `₦${(v / 1e6).toFixed(1)}m` : v >= 1000 ? `₦${Math.round(v / 1000)}k` : `₦${v}`)} />
-                  <Tooltip cursor={{ fill: "rgba(17,17,20,0.04)" }} content={({ active, payload }) => active && payload?.length ? (
-                    <div className="rounded-xl border border-line bg-white px-3 py-2 text-xs shadow-lg">
-                      <p className="font-bold">{payload[0].payload.label}</p>
-                      <p className="tabular-nums">{formatPrice(payload[0].payload.revenue)} · {payload[0].payload.sales} sale{payload[0].payload.sales === 1 ? "" : "s"}</p>
-                    </div>
-                  ) : null} />
-                  <Bar dataKey="revenue" fill="#E11414" radius={[4, 4, 0, 0]} maxBarSize={36} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </Panel>
-        <Panel title="Top products" action={<span className="text-xs text-ink/70">by revenue</span>} padded={false}>
-          {topProducts.length === 0 ? <EmptyState icon={Tag} title="No sales in this period">Best sellers show here.</EmptyState> : (
-            <ol className="divide-y divide-line">
-              {topProducts.map((t, i) => (
-                <li key={t.name + i} className="flex items-center gap-3 px-5 py-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-xs font-bold text-ink/70">{i + 1}</span>
-                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{t.name}</span><span className="text-xs text-ink/70">{t.qty} sold</span></span>
-                  <span className="text-sm font-bold tabular-nums">{formatPrice(t.revenue)}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Panel>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title={range === "today" ? "By store · today" : `By store · ${days} days`}>
-          {stores.length === 0 ? <p className="text-sm text-ink/70">No stores yet.</p> : (
-            <ul className="space-y-4">
-              {best.map(({ st, total }) => (
-                <li key={st.id}>
-                  <div className="flex items-baseline justify-between gap-2 text-sm">
-                    <span className="font-semibold">{st.name}</span>
-                    <span className="font-bold tabular-nums">{formatPrice(total)}</span>
-                  </div>
-                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-100">
-                    <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.max(2, (total / top) * 100)}%` }} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {quickCount > 0 && <p className="mt-5 rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-800">{quickCount} sale{quickCount === 1 ? "" : "s"} in this period included unlisted (quick sale) items.</p>}
-        </Panel>
-
-        <Panel title="Latest sales" action={<Link to="/admin/sales" className="text-[13px] font-semibold text-primary hover:underline">View all</Link>} className="lg:col-span-2" padded={false}>
-          {sales === null ? <SkeletonRows rows={4} /> : sales.length === 0 ? (
-            <EmptyState icon={ShoppingBag} title="No sales in this period">Sales appear here the moment a POS rings them up.</EmptyState>
-          ) : (
-            <ul className="divide-y divide-line">
-              {sales.slice(0, 10).map((s) => (
-                <li key={s.id} className="flex items-center gap-4 px-5 py-3.5">
-                  <span className="hidden w-14 shrink-0 text-xs font-semibold tabular-nums text-ink/70 sm:block">{new Date(s.created_at).toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" })}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{s.sale_lines.map((l) => `${l.quantity}× ${l.name}`).join(", ")}</p>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink/70">
-                      {storeName(s.store_id)} · {names.get(s.cashier_id) ?? "Staff"}
-                      
-                      {s.status === "refunded" && <Pill tone="bad">Refunded</Pill>}
-                    </p>
-                  </div>
-                  <span className={`shrink-0 text-sm font-bold tabular-nums ${s.status === "refunded" ? "text-ink/70 line-through" : ""}`}>{formatPrice(s.total)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
-
-      <Panel title="Stock to watch" action={<Link to="/admin/inventory" className="text-[13px] font-semibold text-primary hover:underline">Inventory</Link>}>
-        {lowStock.length === 0 ? (
-          <p className="flex items-center gap-2 text-sm text-ink/70"><Package className="h-4 w-4" /> Nothing running low.</p>
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {lowStock.slice(0, 12).map((i, k) => (
-              <div key={k} className="flex items-center justify-between gap-3 rounded-xl border border-line px-3.5 py-2.5 text-sm">
-                <span className="min-w-0"><span className="block truncate font-semibold">{i.products?.name}</span><span className="text-xs text-ink/70">{storeName(i.store_id)}</span></span>
-                <Pill tone={i.qty < 0 ? "bad" : i.qty === 0 ? "warn" : "neutral"}>{i.qty < 0 ? `${i.qty} · check` : `${i.qty} left`}</Pill>
+      <div className="q-g">
+        <Box s={10} m={12} o={1} className="A">
+          <p className="q-k">Taken today</p>
+          {today === null ? (bad.today ? <Failed what="Today's sales" retry={() => void loadToday()} /> : <Blocks rows={3} />) : (
+            <>
+              <p className={`q-big ${lenCls(taken)}`}>{formatPrice(taken)}</p>
+              <p className="q-k">{count === 0 ? "No sales yet today." : `${plural(count, "sale")} so far${storeId ? ` at ${shortStore(storeName(storeId))}` : ""}.`}{past && yesterday > 0 ? ` Yesterday closed at ${formatPrice(yesterday)}` : ""}</p>
+              <div className="q-pay">
+                <div className="q-split" aria-hidden="true">{taken > 0 ? PAY.map(([k, , c]) => pay[k] > 0 && <i key={k} style={{ background: c, flexGrow: pay[k] }} />) : <i style={{ background: "#ECEAE6", flexGrow: 1 }} />}</div>
+                <ul>{PAY.map(([k, label, c]) => <li key={k}><small style={{ "--c": c } as React.CSSProperties}>{label}</small>{formatPrice(pay[k])}</li>)}</ul>
               </div>
-            ))}
+            </>
+          )}
+          <div className="q-ph fx"><Link to="/admin/products?new=1" className="q-btn">Add a product</Link><Link to="/admin/inventory/arrived" className="q-btn go">Stock arrived</Link></div>
+        </Box>
+
+        <Box s={14} m={12} o={3}>
+          <div className="q-wk">
+            <div><p className="q-k">{tapped ? tapped.long : "Last 7 days"}</p><p className="q-fig">{today && past ? formatPrice(tapped ? tapped.value : weekTotal) : "\u00a0"}</p></div>
+            <p className="q-k" aria-live="polite">{!tapped && today && past && change !== null ? (change === 0 ? "Same as last week" : `${change > 0 ? "Up" : "Down"} ${Math.abs(change)}% on last week`) : ""}</p>
           </div>
-        )}
-      </Panel>
-    </div>
+          {today && past ? <Bars bars={week} picked={picked} onPick={setPicked} /> : bad.past || bad.today ? <Failed what="The last 7 days" retry={() => { void loadPast(); void loadToday(); }} /> : <Blocks rows={4} />}
+        </Box>
+
+        <Box s={9} m={12} o={2} title="Needs you" action={debts.length > debtRows.length && <Link to="/admin/customers" className="q-lk inline-flex items-center">See all</Link>}>
+          {owed === null || stock === null ? (bad.needs ? <Failed what="This list" retry={() => void loadNeeds()} /> : <Blocks />) : !debts.length && !out.length && !low.length ? <Empty title="Nothing needs you right now.">Unpaid orders and low stock show here.</Empty> : (
+            <ul className="q-rows">
+              {debtRows.map((o) => <Row key={o.id} a={o.customer} b={`Owes since ${dayMonth(o.since)}, ${shortStore(storeName(o.store_id))}`} v={formatPrice(o.left)} to={`/admin/customers?order=${o.id}`} />)}
+              {out.length > 0 && <Row a="Out of stock" b={where(out)} v={plural(out.length, "product")} to={stockLink(out, "out")} />}
+              {low.length > 0 && <Row a="Running low" b={where(low)} v={plural(low.length, "product")} to={stockLink(low, "low")} />}
+            </ul>
+          )}
+        </Box>
+
+        <Box s={9} m={12} o={4} title="Latest sales" action={<Link to="/admin/sales" className="q-lk inline-flex items-center">See all</Link>}>
+          {today === null ? (bad.today ? <Failed what="Latest sales" retry={() => void loadToday()} /> : <Blocks />) : now.length === 0 ? <Empty title="No sales yet today.">They show here as soon as a till rings them up.</Empty> : (
+            <ul className="q-rows">{now.slice(0, 4).map((s) => <Row key={s.id} a={saleTitle(s)} b={`${clock(s.created_at)}, ${first(names.get(s.cashier_id) ?? "Staff")}, ${shortStore(storeName(s.store_id))}${s.status === "refunded" ? ", refunded" : ""}`} v={<span className={s.status === "refunded" ? "q-cut" : ""}>{formatPrice(s.total)}</span>} to={`/admin/sales?sale=${s.id}`} />)}</ul>
+          )}
+        </Box>
+
+        <section className="q-p q-best" style={span({ s: 6, m: 24, o: 5 })}>
+          {image ? <img src={image} alt="" className="pic" /> : <div className="pic grid place-items-center text-[#A19D96]"><Ic n="Stock" /></div>}
+          <div><small>Best seller this week</small>{best ? <><b className="line-clamp-2">{best.name}</b><p className="q-v">{formatPrice(best.value)}</p><small>{best.qty.toLocaleString("en-NG")} sold</small></> : <b>{past ? "No sales yet" : "\u00a0"}</b>}</div>
+        </section>
+      </div>
+    </>
   );
 };
 

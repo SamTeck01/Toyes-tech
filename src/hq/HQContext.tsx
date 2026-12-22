@@ -11,6 +11,9 @@ interface HQ {
   stores: Store[];
   isOwner: boolean;
   canManage: boolean;
+  /** The store Home, Sales and Reports are showing; "" means all stores. */
+  storeId: string;
+  setStoreId: (id: string) => void;
   reloadStores: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -51,6 +54,7 @@ export const HQProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
   const [me, setMe] = useState<Staff | null>(null);
   const [stores, setStores] = useState<Store[]>([]);
+  const [storeId, setStoreId] = useState("");
 
   const reloadStores = useCallback(async () => {
     const { data } = await supabase!.from("stores").select("*").order("name");
@@ -85,6 +89,8 @@ export const HQProvider = ({ children }: { children: ReactNode }) => {
     loading,
     me,
     stores,
+    storeId,
+    setStoreId,
     isOwner: me?.role === "super_admin",
     canManage: me?.role === "super_admin" || me?.role === "manager",
     reloadStores,
@@ -92,6 +98,7 @@ export const HQProvider = ({ children }: { children: ReactNode }) => {
     signOut: async () => {
       markDeliberateSignOut();
       setMe(null);
+      setStoreId("");
       await supabase?.auth.signOut({ scope: "local" });
     },
   };

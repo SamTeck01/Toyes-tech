@@ -7,7 +7,7 @@ import { requiresTwoStep } from "@/hq/mfa";
 import { Switch } from "@/components/ui/switch";
 import { ShieldCheck, LogOut } from "@/components/icons";
 import { confirmAction } from "@/components/Confirm";
-import { Panel, btn } from "@/components/hq/kit";
+import { Panel, btn } from "@/components/hq/skin";
 
 const Security = () => {
   const { me, isOwner, signOut } = useHQ();

@@ -5,7 +5,7 @@ import { rpc } from "@/hq/HQContext";
 import { supabase } from "@/lib/supabase";
 import { formatPrice } from "@/lib/format";
 import { mapOldPosExport, type ImportRow } from "@/hq/importCsv";
-import { btn } from "@/components/hq/kit";
+import { btn } from "@/components/hq/skin";
 
 /**
  * Load the product list exported from the old POS into one store.

@@ -1,140 +1,71 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, Navigate, Outlet } from "react-router-dom";
-import { LayoutDashboard, TrendingUp, Package, Tag, Users, MapPin, Mail, LogOut, Menu, X, CreditCard, ShoppingBag, ArrowUpRight, ShieldCheck } from "@/components/icons";
+import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useHQ } from "@/hq/HQContext";
 import { LogoMark } from "@/components/Logo";
 import { cn } from "@/lib/utils";
 import ErrorBoundary from "@/components/ErrorBoundary";
-import NetBanner from "@/components/NetBanner";
 import ClockCheck from "@/components/ClockCheck";
+import { Ic, Panel, Row, type QIcon } from "@/components/hq/ui";
+
+const NAV: { to: string; label: QIcon; also?: string }[] = [
+  { to: "/admin", label: "Home" },
+  { to: "/admin/sales", label: "Sales" },
+  { to: "/admin/reports", label: "Reports" },
+  { to: "/admin/inventory", label: "Stock", also: "/admin/products" },
+  { to: "/admin/customers", label: "Customers" },
+  { to: "/admin/staff", label: "Staff" },
+];
 
 const HQLayout = () => {
   const { loading, me, isOwner, signOut, stores } = useHQ();
-  const [open, setOpen] = useState(false);
-  if (loading) return <div className="min-h-screen bg-stone-100" />;
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState<"more" | "settings" | null>(null);
+  useEffect(() => { setOpen(null); window.scrollTo(0, 0); }, [pathname]);
+  if (loading) return <div className="min-h-screen" />;
   if (!me) return <Navigate to="/admin/login" replace />;
 
-
-
-  const groups = [
-    {
-      label: "Business",
-      items: [
-        { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
-        { to: "/admin/sales", label: "Sales", icon: ShoppingBag },
-        { to: "/admin/reports", label: "Reports", icon: TrendingUp },
-        { to: "/admin/inventory", label: "Inventory", icon: Package },
-        { to: "/admin/products", label: "Products", icon: Tag },
-        { to: "/admin/customers", label: "Customers", icon: CreditCard },
-      ],
-    },
-    {
-      label: "Team & setup",
-      items: [
-        { to: "/admin/staff", label: "Staff", icon: Users },
-        { to: "/admin/security", label: "Security", icon: ShieldCheck },
-        ...(isOwner ? [{ to: "/admin/stores", label: "Stores", icon: MapPin }, { to: "/admin/alerts", label: "Email alerts", icon: Mail }] : []),
-      ],
-    },
-  ];
+  const isOn = (n: (typeof NAV)[number]) => (n.to === "/admin" ? pathname === n.to : pathname.startsWith(n.to) || (!!n.also && pathname.startsWith(n.also)));
+  const here = NAV.find(isOn)?.label;
   const myStore = stores.find((s) => s.id === me.store_id)?.name;
 
-  const nav = (
-    <div className="flex h-full flex-col">
-      <Link to="/admin" className="flex items-center gap-2.5 px-5 pb-6 pt-5">
-        <LogoMark className="h-8 w-8" />
-        <span className="text-[17px] font-extrabold tracking-tight text-ink">Toyes<span className="text-primary">Tech</span></span>
-        <span className="ml-auto rounded-md bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-ink/70">HQ</span>
-      </Link>
-      <nav className="flex-1 space-y-6 overflow-y-auto px-3">
-        {groups.map((g) => (
-          <div key={g.label}>
-            <p className="px-3 pb-2 text-[11px] font-medium text-ink/70">{g.label}</p>
-            <div className="space-y-0.5">
-              {g.items.map((i) => (
-                <NavLink
-                  key={i.to}
-                  to={i.to}
-                  end={i.end}
-                  onClick={() => setOpen(false)}
-                  className={({ isActive }) =>
-                    cn(
-                      "group relative flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] font-medium transition",
-                      isActive ? "bg-stone-100 text-ink" : "text-ink/70 hover:bg-stone-50 hover:text-ink",
-                    )
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      {isActive && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-primary" />}
-                      <i.icon className={cn("h-[18px] w-[18px]", isActive ? "text-primary" : "text-ink/70 group-hover:text-ink/70")} />
-                      {i.label}
-                    </>
-                  )}
-                </NavLink>
-              ))}
-            </div>
-          </div>
-        ))}
-        <div className="space-y-0.5">
-          <Link to="/pos" className="flex items-center gap-3 rounded-lg bg-primary px-3 py-2.5 text-[14px] font-semibold text-white transition hover:brightness-110">
-            <CreditCard className="h-[18px] w-[18px]" /> Point of Sale (POS) <ArrowUpRight className="ml-auto h-4 w-4 opacity-70" />
-          </Link>
-          {isOwner && (
-            <Link to="/admin/orders" className="flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] font-medium text-ink/70 transition hover:bg-stone-50 hover:text-ink">
-              <ShoppingBag className="h-[18px] w-[18px] text-ink/70" /> Website orders
-            </Link>
-          )}
-        </div>
-      </nav>
-      <div className="m-3 flex items-center gap-3 rounded-xl border border-line bg-stone-50 p-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-red-700 text-sm font-bold text-white">{me.full_name[0]}</span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-ink">{me.full_name}</p>
-          <p className="truncate text-xs text-ink/70">{isOwner ? "Owner · all stores" : `Manager · ${myStore ?? "store"}`}</p>
-        </div>
-        <button onClick={() => void signOut()} aria-label="Sign out" title="Sign out" className="rounded-lg p-1.5 text-ink/70 transition hover:bg-stone-200 hover:text-ink">
-          <LogOut className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
-  );
-
   return (
-    <div className="flex min-h-screen bg-stone-100 text-ink">
-      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 border-r border-line bg-white md:block">{nav}</aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-white px-4 py-3 md:hidden">
-          <button aria-label="Open menu" onClick={() => setOpen(true)} className="text-ink"><Menu className="h-6 w-6" /></button>
-          <span className="font-extrabold text-ink">Toyes<span className="text-primary">Tech</span> <span className="text-xs font-semibold text-ink/70">HQ</span></span>
-        </header>
-        {open && (
-          <div className="fixed inset-0 z-50 md:hidden">
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setOpen(false)} />
-            <div className="absolute inset-y-0 left-0 w-[272px] bg-white">
-              <button aria-label="Close menu" onClick={() => setOpen(false)} className="absolute right-3 top-5 text-ink/70"><X className="h-5 w-5" /></button>
-              {nav}
-            </div>
-          </div>
-        )}
-        <NetBanner />
-        <ClockCheck />
-        <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-28 pt-6 md:px-8 md:py-8"><ErrorBoundary where="hq"><Outlet /></ErrorBoundary></main>
-        {/* Phones: the main sections are always one tap away at the bottom, like a banking app. */}
-        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-          {[
-            { to: "/admin", label: "Home", icon: LayoutDashboard, end: true },
-            { to: "/admin/sales", label: "Sales", icon: ShoppingBag },
-            { to: "/admin/reports", label: "Reports", icon: TrendingUp },
-            { to: "/admin/inventory", label: "Stock", icon: Package },
-          ].map((t) => (
-            <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => cn("flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold", isActive ? "text-primary" : "text-ink/70")}>
-              <t.icon className="h-6 w-6" />{t.label}
-            </NavLink>
-          ))}
-          <button onClick={() => setOpen(true)} className="flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold text-ink/70"><Menu className="h-6 w-6" />More</button>
+    <div className="q-shell">
+      <aside className="q-side">
+        <Link to="/admin" className="q-brand"><LogoMark className="h-7 w-7" />Toyes Tech</Link>
+        <nav aria-label="Main">
+          {NAV.map((n) => <Link key={n.to} to={n.to} aria-current={here === n.label ? "page" : undefined} className={cn("q-item", here === n.label && "on")}><Ic n={n.label} />{n.label}</Link>)}
         </nav>
-      </div>
+        <button onClick={() => setOpen("settings")} className={cn("q-item mt-auto", !here && "on")}><Ic n="More" />Settings</button>
+        <Link to="/pos" className="q-item"><Ic n="pos" />Open the POS</Link>
+      </aside>
+      <main className="q-main">
+        <div className="q-in q-warnbar"><ClockCheck /></div>
+        <div key={pathname} className="q-in q-enter"><ErrorBoundary where="hq"><Outlet /></ErrorBoundary></div>
+      </main>
+      <nav className="q-tabs" aria-label="Main">
+        {NAV.slice(0, 4).map((n) => <Link key={n.to} to={n.to} aria-current={here === n.label ? "page" : undefined} className={here === n.label ? "on" : ""}><Ic n={n.label} />{n.label}</Link>)}
+        <button onClick={() => setOpen("more")} className={!here || here === "Customers" || here === "Staff" ? "on" : ""}><Ic n="More" />More</button>
+      </nav>
+
+      <Panel open={!!open} onClose={() => setOpen(null)} title={open === "more" ? "More" : "Settings"}>
+        <ul className="q-rows">
+          {open === "more" && (
+            <>
+              <Row a="Customers" b="Bulk orders and who owes" to="/admin/customers" />
+              <Row a="Staff" b="Their sales and shifts" to="/admin/staff" />
+              <Row a="Busy times" b="When to keep everyone in" to="/admin/reports/busy" />
+              <Row a="Day by day" b="Every day this week" to="/admin/reports/days" />
+              <Row a="Open the POS" b="Sell from this phone" to="/pos" />
+            </>
+          )}
+          <Row a="Products and photos" b="Add, edit, import" to="/admin/products" />
+          {isOwner && <Row a="Stores" b="Names, addresses, codes" to="/admin/stores" />}
+          {isOwner && <Row a="Email alerts" b="Sales, refunds, low stock" to="/admin/alerts" />}
+          {isOwner && <Row a="Website orders" b="Orders from the shop website" to="/admin/orders" />}
+          <Row a="Security" b="Sign-in codes and devices" to="/admin/security" />
+        </ul>
+        <div className="q-kv mt-2 items-center"><span><b className="text-[#111114]">{me.full_name}</b><small>{isOwner ? "Owner, all stores" : `Manager, ${myStore ?? "store"}`}</small></span><button onClick={() => void signOut()} className="q-btn q">Sign out</button></div>
+      </Panel>
     </div>
   );
 };
