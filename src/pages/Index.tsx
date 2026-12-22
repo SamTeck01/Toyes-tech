@@ -17,7 +17,7 @@ const CHECKS = [
 ];
 
 const FAQS = [
-  ["How long does delivery take?", `${days(DELIVERY_ZONES.local.eta)} in Lagos and ${farDays} in other states. Delivery starts at ${formatPrice(DELIVERY_ZONES.local.fee)} and is free from ${formatPrice(FREE_DELIVERY_THRESHOLD)}.`],
+  ["How long does delivery take?", `${days(DELIVERY_ZONES.local.eta)} in Ilorin and the rest of Kwara, and ${farDays} in other states. Delivery starts at ${formatPrice(DELIVERY_ZONES.local.fee)} and is free from ${formatPrice(FREE_DELIVERY_THRESHOLD)}.`],
   ["What does UK-used mean?", "The device was owned in the UK before. We test every one and show its battery health on the product page."],
   ["How can I pay?", "Card, bank transfer or USSD, through Paystack."],
   ["Can I return something?", "Yes. You have 7 days from delivery to return an item that isn't right."],

@@ -31,7 +31,6 @@ const Contact = () => {
         </form>
         <div className="s-box">
           {PICKUP_LOCATIONS.map((l) => <div key={l.id} className="s-kv item"><span><b>{l.name}</b><small>{l.address}</small><small>{l.hours}</small></span></div>)}
-          <div className="s-kv item"><span><b>Lagos</b><small>Lekki Phase 1, Victoria Island</small><small>Mon to Fri, 9am to 6pm. Saturday, 10am to 3pm. Sunday, online only</small></span></div>
           <div className="s-kv item"><span><b>Call us</b>{STORE.phoneDisplay.split(", ").map((n) => <a key={n} href={`tel:${n.replace(/\s/g, "")}`} className="s-lk" style={{ display: "flex" }}>{n}</a>)}</span></div>
           <div className="s-kv item"><span><b>Email</b><a href={`mailto:${STORE.email}`} className="s-lk" style={{ display: "flex" }}>{STORE.email}</a></span></div>
         </div>

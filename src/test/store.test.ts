@@ -35,7 +35,8 @@ describe("normalisePhone", () => {
 
 describe("deliveryQuote", () => {
   it("charges by zone and is free over the threshold", () => {
-    expect(deliveryQuote("Lagos", 10000).fee).toBeGreaterThan(0);
+    expect(deliveryQuote("Kwara", 10000).fee).toBeGreaterThan(0);
+    expect(deliveryQuote("Lagos", 10000).fee).toBeGreaterThan(deliveryQuote("Kwara", 10000).fee);
     expect(deliveryQuote("Kano", FREE_DELIVERY_THRESHOLD).fee).toBe(0);
   });
 });

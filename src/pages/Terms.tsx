@@ -18,7 +18,7 @@ const Terms = () => {
         <h2 id="delivery">Delivery</h2>
         <p>We deliver to every state in Nigeria. Delivery is free from {formatPrice(FREE_DELIVERY_THRESHOLD)}.</p>
         <div style={{ maxWidth: 560, marginTop: 14 }}>
-          {([["local", "Lagos"], ["near", "Ogun, Oyo, Osun, Ondo, Ekiti, Kwara, Edo"], ["far", "Every other state"]] as const).map(([z, name]) => (
+          {([["local", "Ilorin and the rest of Kwara"], ["near", "Oyo, Osun, Ekiti, Kogi, Niger"], ["far", "Every other state"]] as const).map(([z, name]) => (
             <div key={z} className="s-kv item"><span>{name}<small>{days(DELIVERY_ZONES[z].eta)}</small></span><span>{formatPrice(DELIVERY_ZONES[z].fee)}</span></div>
           ))}
         </div>

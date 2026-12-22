@@ -14,13 +14,13 @@ export const STORE = {
 
 /** Stores customers can pick up from. PLACEHOLDER addresses. */
 export const PICKUP_LOCATIONS = [
-  { id: "campus", name: "Campus store", address: "Main campus, beside the Student Union building", hours: "Mon to Sat, 9am to 7pm" },
+  { id: "campus", name: "Campus store", address: "Main campus, beside the Student Union building, Ilorin", hours: "Mon to Sat, 9am to 7pm" },
   // Add the other branches here once you have their real addresses. Shoppers see this list at checkout.
 ];
 
 /** Delivery fees in naira by zone. PLACEHOLDER prices. */
 export const DELIVERY_ZONES = {
-  local: { label: "Same city", fee: 2500, eta: "1–2 working days" },
+  local: { label: "Kwara", fee: 2500, eta: "1–2 working days" },
   near: { label: "Nearby states", fee: 4500, eta: "2–4 working days" },
   far: { label: "Rest of Nigeria", fee: 6500, eta: "3–6 working days" },
 } as const;
@@ -28,16 +28,14 @@ export const DELIVERY_ZONES = {
 /** Orders at or above this subtotal get free delivery. PLACEHOLDER */
 export const FREE_DELIVERY_THRESHOLD = 500000;
 
-/** Which zone each state falls in. Anything not listed uses "far". PLACEHOLDER — set your home state as "local". */
+/** Which zone each state falls in. The shops are in Ilorin, so Kwara is home and the states around it are near. Anything not listed uses "far". */
 export const STATE_ZONES: Record<string, keyof typeof DELIVERY_ZONES> = {
-  Lagos: "local",
-  Ogun: "near",
+  Kwara: "local",
   Oyo: "near",
   Osun: "near",
-  Ondo: "near",
   Ekiti: "near",
-  Kwara: "near",
-  Edo: "near",
+  Kogi: "near",
+  Niger: "near",
 };
 
 export const NIGERIAN_STATES = [
