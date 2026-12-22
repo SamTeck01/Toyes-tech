@@ -23,6 +23,7 @@ const PATHS = {
   warn: "M12 4 2.5 20h19zM12 10v4M12 17v.01",
   tick: "M4 12.5l5 5L20 6.5",
   low: "M4 7l6 6 4-4 6 7M20 11v5h-5",
+  off: "M4 4l16 16M12 19h.01M8.500 15.500a5 5 0 0 1 5.500-1M5 12a10 10 0 0 1 4-2.400M12.500 9a10 10 0 0 1 6.500 3M2.500 8.500A14 14 0 0 1 6 6.200M10 5.100a14 14 0 0 1 11.500 3.400",
   pos: "M5.5 5h13a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8.5 20h7M12 16.5V20",
 };
 export type QIcon = keyof typeof PATHS;
@@ -54,7 +55,7 @@ export const useOffline = () => {
 
 export const Top = ({ title, sub, back, asOf, children }: { title: ReactNode; sub?: ReactNode; back?: string; asOf?: Date | null; children?: ReactNode }) => {
   const offline = useOffline();
-  const line = offline ? <span role="alert">{asOf ? `Offline. Showing figures from ${clock(asOf)}.` : "Offline. Check the internet."}</span> : sub;
+  const line = offline ? <span role="alert" className="q-off"><Ic n="off" />{asOf ? `Offline, as of ${clock(asOf)}` : "Offline. Check the internet."}</span> : sub;
   return (
     <header className="q-top">
       {back && <Link to={back} className="q-back" aria-label="Back"><Ic n="chev" /></Link>}
@@ -120,7 +121,7 @@ export const Money = ({ label, value, onChange, state, words, max = MAX_PRICE, p
 };
 
 export const Blocks = ({ rows = 4 }: { rows?: number }) => <div aria-busy="true" aria-label="Loading" className="py-3">{Array.from({ length: rows }, (_, i) => <span key={i} className="q-sk" style={{ height: 38, margin: "12px 0" }} />)}</div>;
-export const Failed = ({ what, retry }: { what: string; retry: () => void }) => <div className="q-empty" role="alert"><b>{what} didn't load.</b><p className="q-k">Check the internet, then try again.</p><button onClick={retry} className="q-btn q mt-4">Try again</button></div>;
+export const Failed = ({ what, retry }: { what: string; retry: () => void }) => <div className="q-empty" role="alert"><b>Couldn't load {what.toLowerCase()}</b><p className="q-k">Check your internet, then try again.</p><button onClick={retry} className="q-btn q mt-4">Try again</button></div>;
 export const Empty = ({ title, children }: { title: ReactNode; children?: ReactNode }) => <div className="q-empty"><b>{title}</b>{children && <p className="q-k">{children}</p>}</div>;
 
 export type Bar = { key: string; label: string; long: string; value: number; sales?: number; now?: boolean };

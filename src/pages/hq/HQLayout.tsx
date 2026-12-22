@@ -31,7 +31,7 @@ const HQLayout = () => {
   return (
     <div className="q-shell">
       <aside className="q-side">
-        <Link to="/admin" className="q-brand"><LogoMark className="h-7 w-7" />Toyes Tech</Link>
+        <Link to="/admin" className="q-brand"><LogoMark className="h-[30px] w-[30px]" /><span>Toyes<span className="text-[#C40F0F]">Tech</span></span></Link>
         <nav aria-label="Main">
           {NAV.map((n) => <Link key={n.to} to={n.to} aria-current={here === n.label ? "page" : undefined} className={cn("q-item", here === n.label && "on")}><Ic n={n.label} />{n.label}</Link>)}
         </nav>

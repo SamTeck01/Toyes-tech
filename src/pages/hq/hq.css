@@ -59,6 +59,9 @@ textarea.q-f { height: auto; padding: 12px 14px; }
 body.hq h1.font-display { font-size: 24px; line-height: 32px; letter-spacing: -.02em; }
 body.hq button[role=switch][data-state=checked] { background-color: #0B6B45; }
 
+.q-off { display: inline-flex; align-items: center; gap: 6px; color: #111114; } .q-off .q-ic { width: 16px; height: 16px; }
+.q-err { color: #C40F0F; font-size: 14px; line-height: 20px; }
+
 /* Panels */
 .q-g { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 12px; margin-top: 16px; align-items: stretch; }
 .q-p { background: #fff; border-radius: 18px; padding: 24px 28px; min-width: 0; grid-column: span var(--s, 24); }
