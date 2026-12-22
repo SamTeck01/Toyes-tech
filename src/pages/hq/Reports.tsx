@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useHQ } from "@/hq/HQContext";
 import { fetchSales, fetchStaffNames, fetchStock, takings, ymd, type SaleRow, type StockRow } from "@/hq/data";
 import { formatPrice } from "@/lib/format";
+import { groupOf } from "@/lib/groups";
 import { Top, Box, Row, KV, Pick, Panel, Seg, Field, Bars, Lines, Blocks, Failed, Empty, dayMonth, lenCls, plural, shortStore, type Bar } from "@/components/hq/ui";
 
 type Preset = "today" | "yesterday" | "7d" | "30d" | "month" | "lastmonth" | "custom";
@@ -155,7 +156,7 @@ const Reports = ({ view = "main" }: { view?: "main" | "busy" | "days" }) => {
     for (const s of done) for (const l of s.sale_lines) {
       const p = l.product_id ? products.get(l.product_id) : undefined;
       const key = l.product_id ?? `quick:${l.name || "Quick sale"}`;
-      const e = m.get(key) ?? { key, name: l.name || "Quick sale", group: l.product_id ? p?.subcategory || p?.category || "Other" : "Quick sale", qty: 0, revenue: 0, sales: 0 };
+      const e = m.get(key) ?? { key, name: l.name || "Quick sale", group: l.product_id ? groupOf(p ?? { name: l.name }) : "Quick sale", qty: 0, revenue: 0, sales: 0 };
       e.qty += l.quantity; e.revenue += l.unit_price * l.quantity; e.sales++;
       m.set(key, e);
     }
@@ -212,7 +213,7 @@ const Reports = ({ view = "main" }: { view?: "main" | "busy" | "days" }) => {
       const lines = s.sale_lines.length ? s.sale_lines : [{ product_id: null, name: "", unit_price: 0, quantity: 0 }];
       return lines.map((l) => {
         const p = l.product_id ? products.get(l.product_id) : undefined;
-        return [ymd(d), d.toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" }), s.receipt_no, storeName(s.store_id), names.get(s.cashier_id) ?? "", l.name, l.product_id ? p?.subcategory || p?.category || "" : "Quick sale", l.quantity, l.unit_price, l.unit_price * l.quantity, s.discount, s.total, s.status, s.customer_name ?? "", s.customer_phone ?? ""];
+        return [ymd(d), d.toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" }), s.receipt_no, storeName(s.store_id), names.get(s.cashier_id) ?? "", l.name, l.product_id ? groupOf(p ?? { name: l.name }) : "Quick sale", l.quantity, l.unit_price, l.unit_price * l.quantity, s.discount, s.total, s.status, s.customer_name ?? "", s.customer_phone ?? ""];
       });
     }),
   ]));

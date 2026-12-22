@@ -5,9 +5,11 @@ import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
 import { useHQ, rpc } from "@/hq/HQContext";
 import { supabase } from "@/lib/supabase";
+import { realPhoto } from "@/lib/realPhoto";
 import { formatPrice } from "@/lib/format";
 import { uploadProductPhoto } from "@/hq/upload";
-import { products as websiteCatalogue, gadgetTypes } from "@/data/products";
+import { products as websiteCatalogue } from "@/data/products";
+import { GROUPS, groupOf } from "@/lib/groups";
 import { PageHeader, Pill, EmptyState, btn, field } from "@/components/hq/skin";
 import { Plus, Search, Image as ImageIcon, Tag, ChevronDown } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -99,7 +101,7 @@ const Products = () => {
   };
   const openEdit = (p: P) => {
     if (!canEdit(p)) return toast.message("This product is shared by all stores. Only the owner can change it.");
-    setMore(Boolean(p.brand || p.barcode || p.subcategory));
+    setMore(Boolean(p.brand || p.barcode));
     supabase!.from("product_costs").select("cost_price").eq("product_id", p.id).maybeSingle().then(({ data }) => {
       if (data) setForm((f) => (f && f.id === p.id && !f.costKnown ? { ...f, cost: Number(data.cost_price), costKnown: true } : f));
     });
@@ -138,7 +140,7 @@ const Products = () => {
     setSaving(true);
     try {
       await rpc("save_store_product", {
-        p: { id: form.id ?? "", store_id: form.store_id ?? "", name: form.name, price: toNumber(form.price), cost_price: form.costKnown ? form.cost : null, last_price: form.last, add_qty: form.add_qty, category: form.category, condition: form.condition, brand: form.brand, subcategory: form.category === "Gadgets" ? form.subcategory : "", barcode: form.barcode, image: form.image, active: form.active },
+        p: { id: form.id ?? "", store_id: form.store_id ?? "", name: form.name, price: toNumber(form.price), cost_price: form.costKnown ? form.cost : null, last_price: form.last, add_qty: form.add_qty, category: form.category, condition: form.condition, brand: form.brand, subcategory: form.id ? form.subcategory : groupOf(form), barcode: form.barcode, image: form.image, active: form.active },
       });
       toast.success(form.id ? "Product updated" : `${form.name} added${form.add_qty ? ` with ${form.add_qty} in stock` : ""}`);
       setForm(null);
@@ -232,7 +234,7 @@ const Products = () => {
             return (
               <button key={p.id} onClick={() => openEdit(p)} className={cn("group flex flex-col overflow-hidden rounded-2xl border border-line bg-white text-left shadow-[0_1px_2px_rgba(16,16,20,0.04)] transition hover:-translate-y-0.5 hover:shadow-md", !p.active && "opacity-50")}>
                 <div className="relative aspect-square shrink-0 overflow-hidden bg-stone-100">
-                  {p.image ? <img src={p.image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" /> : (
+                  {realPhoto(p.image) ? <img src={realPhoto(p.image)!} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" /> : (
                     <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-ink/70"><ImageIcon className="h-7 w-7" /><span className="text-xs font-medium">No photo</span></span>
                   )}
                   {p.store_id === null && view !== SHARED && <span className="absolute left-2 top-2"><Pill tone="info">Shared</Pill></span>}
@@ -257,7 +259,7 @@ const Products = () => {
             <Field label="Product name" autoFocus={!form.id} value={form.name} state={wrong === "name" && "wrong"} onChange={(e) => { setWrong(""); setForm({ ...form, name: e.target.value }); }} />
             {wrong === "name" && <p className="q-err" role="alert">Type the product name.</p>}
             <div className="grid grid-cols-2 gap-3">
-              <div><span className="q-label">Type</span><Pick label="Type" value={form.category} onChange={(v) => setForm({ ...form, category: v })} options={["Gadgets", "Phones", "Laptops"].map((v) => ({ value: v, label: v }))} /></div>
+              <div><span className="q-label">Category</span><Pick label="Category" value={groupOf(form)} onChange={(v) => setForm({ ...form, subcategory: v })} options={GROUPS.map((v) => ({ value: v, label: v }))} /></div>
               <div><span className="q-label">Condition</span><Pick label="Condition" value={form.condition} onChange={(v) => setForm({ ...form, condition: v })} options={["New", "UK Used", "Used"].map((v) => ({ value: v, label: v }))} /></div>
               <Money label="Selling price, ₦" value={toNumber(form.price)} onChange={(n) => setForm({ ...form, price: String(n || "") })} />
               <Money label="Last price, ₦" value={form.last} state={tooHigh && "wrong"} onChange={(n) => setForm({ ...form, last: n })} />
@@ -269,16 +271,15 @@ const Products = () => {
 
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => void onPhoto(e.target.files?.[0])} />
             <div className="flex items-center gap-3" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void onPhoto(e.dataTransfer.files?.[0]); }}>
-              {form.image && <img src={form.image} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />}
-              <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className="q-btn q flex-1">{uploading ? "Uploading photo…" : form.image ? "Change photo" : "Add a photo"}</button>
-              {form.image && <button type="button" onClick={() => setForm({ ...form, image: "" })} className="q-btn q bad">Remove</button>}
+              {realPhoto(form.image) && <img src={realPhoto(form.image)!} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />}
+              <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className="q-btn q flex-1">{uploading ? "Uploading photo…" : realPhoto(form.image) ? "Change photo" : "Add a photo"}</button>
+              {realPhoto(form.image) && <button type="button" onClick={() => setForm({ ...form, image: "" })} className="q-btn q bad">Remove</button>}
             </div>
 
             <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-[44px] w-full items-center justify-between font-medium">Brand and barcode <ChevronDown className={cn("h-4 w-4 transition", more && "rotate-180")} /></button>
             {more && (
               <div className="space-y-4">
                 <Field label="Brand" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} />
-                {form.category === "Gadgets" && <div><span className="q-label">Kind of gadget</span><Pick label="Kind of gadget" placeholder="Choose one" value={form.subcategory} onChange={(v) => setForm({ ...form, subcategory: v })} options={gadgetTypes.map((t) => ({ value: t, label: t }))} /></div>}
                 <Field label="Barcode. Tap here, then scan the box" value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
                 {form.id && <label className="flex min-h-[44px] items-center gap-3"><Switch checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} /> Show on the POS</label>}
               </div>

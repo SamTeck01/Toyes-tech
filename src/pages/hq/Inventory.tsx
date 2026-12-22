@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useHQ, rpc } from "@/hq/HQContext";
 import { fetchCosts, fetchStock, type StockRow } from "@/hq/data";
 import { formatPrice } from "@/lib/format";
+import { groupOf, groupsIn } from "@/lib/groups";
 import { Top, Box, Row, Pick, Panel, Seg, Field, Money, Note, Status, StockStatus, Blocks, Failed, Empty, Ic, plural, shortStore } from "@/components/hq/ui";
 
 type Mode = "prices" | "receive" | "count" | "move" | "low";
@@ -61,7 +62,7 @@ const ProductPanel = ({ row, cost, storeName, onClose, onSaved }: { row: StockRo
   const form = mode === "prices" ? null : forms[mode];
 
   return (
-    <Panel open onClose={onClose} title={form ? form.title : row.name} sub={form ? `${row.name}, ${row.qty} in stock at ${place}` : `${row.subcategory || row.category}, ${row.qty} in stock at ${place}${shared ? ". Sold in every store" : ""}`}>
+    <Panel open onClose={onClose} title={form ? form.title : row.name} sub={form ? `${row.name}, ${row.qty} in stock at ${place}` : `${groupOf(row)}, ${row.qty} in stock at ${place}${shared ? ". Sold in every store" : ""}`}>
       {form ? (
         <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); if (!form.off) form.save(); }}>
           {form.body}
@@ -110,6 +111,7 @@ const Inventory = () => {
   const [updated, setUpdated] = useState<Date | null>(null);
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(PAGE);
+  const [group, setGroup] = useState("");
   const [picked, setPicked] = useState("");
   const storeName = stores.find((s) => s.id === storeId)?.name ?? "";
 
@@ -126,12 +128,15 @@ const Inventory = () => {
     const p = { show, store: storeId, ...next };
     setParams({ store: p.store, ...(p.show !== "all" ? { show: p.show } : {}) }, { replace: true });
   };
-  const all = useMemo(() => rows ?? [], [rows]);
+  const every = useMemo(() => rows ?? [], [rows]);
+  const groups = useMemo(() => groupsIn(every), [every]);
+  const cat = groups.find((g) => g === group);
+  const all = useMemo(() => (cat ? every.filter((r) => groupOf(r) === cat) : every), [every, cat]);
   const isOut = (r: StockRow) => r.qty <= 0, isLow = (r: StockRow) => r.qty > 0 && r.qty <= r.low;
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const list = all.filter((r) => (show === "all" || (show === "out" ? isOut(r) : isLow(r))) && words.every((w) => `${r.name} ${r.brand ?? ""} ${r.barcode ?? ""}`.toLowerCase().includes(w)));
   const worth = all.reduce((t, r) => t + Math.max(0, r.qty) * r.price, 0);
-  const row = all.find((r) => r.id === picked);
+  const row = every.find((r) => r.id === picked);
   const status = (r: StockRow) => (added.includes(r.id) || added.includes(r.name.toLowerCase()) ? <Status kind="good">{r.qty} left, just added</Status> : <StockStatus qty={r.qty} low={r.low} />);
 
   if (params.get("snap") === "1") return <Navigate to="/admin/inventory/arrived" replace />;
@@ -148,6 +153,7 @@ const Inventory = () => {
         <Box className="li">
           <div className="q-bar1">
             <div className="q-find"><Ic n="find" /><input type="search" placeholder="Search products" aria-label="Search products" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} /></div>
+            <Pick className="mt-0 min-[900px]:w-[210px] min-[900px]:shrink-0" label="Category" value={cat ?? "all"} onChange={(v) => { setGroup(v); setLimit(PAGE); }} options={[{ value: "all", label: "All categories" }, ...groups.map((g) => ({ value: g, label: g }))]} />
             <Seg label="Show" value={show} onChange={(v) => go({ show: v })} options={[{ value: "all", label: "All" }, { value: "out", label: `Out of stock ${all.filter(isOut).length}` }, { value: "low", label: `Running low ${all.filter(isLow).length}` }]} />
           </div>
           {!storeId ? <Empty title="Add a store first." /> : rows === null ? (failed ? <Failed what="Stock" retry={() => void load()} /> : <Blocks rows={8} />) : list.length === 0 ? (
@@ -155,10 +161,10 @@ const Inventory = () => {
           ) : (
             <>
               <table className="q-tb q-pick q-lap">
-                <thead><tr><th>Product</th><th>Type</th><th>In stock</th><th className="n">Selling price</th></tr></thead>
+                <thead><tr><th>Product</th><th>Category</th><th>In stock</th><th className="n">Selling price</th></tr></thead>
                 <tbody>{list.slice(0, limit).map((r) => (
                   <tr key={r.id} tabIndex={0} onClick={() => setPicked(r.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPicked(r.id); } }}>
-                    <td><b>{r.name}</b></td><td className="q-k">{r.subcategory || r.category}</td><td>{status(r)}</td><td className="n">{r.price ? formatPrice(r.price) : <span className="q-k">No price</span>}</td>
+                    <td><b>{r.name}</b></td><td className="q-k">{groupOf(r)}</td><td>{status(r)}</td><td className="n">{r.price ? formatPrice(r.price) : <span className="q-k">No price</span>}</td>
                   </tr>
                 ))}</tbody>
               </table>

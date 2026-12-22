@@ -7,9 +7,9 @@ import { fetchCosts, fetchStock } from "@/hq/data";
 import { compressImage } from "@/hq/upload";
 import { supabase } from "@/lib/supabase";
 import { formatPrice } from "@/lib/format";
+import { GROUPS, groupOf } from "@/lib/groups";
 import { Top, Box, Pick, Field, Money, Note, KV, Blocks, Empty, dayMonth, lenCls, plural } from "@/components/hq/ui";
 
-const CATEGORIES = ["Gadgets", "Phones", "Laptops"];
 const MAX_PHOTOS = 4;
 const DRAFT = "toyes-hq-arrived";
 
@@ -136,7 +136,7 @@ const StockArrived = () => {
       await rpc("receive_stock", {
         p: {
           id: d.id, store_id: store.id, supplier: d.supplier, receipt_no: d.receiptNo,
-          lines: d.lines.map((l) => ({ product_id: l.productId, name: l.name.trim(), category: l.category, qty: l.qty, cost_price: l.cost || null, price: l.price || null, last_price: l.last })),
+          lines: d.lines.map((l) => ({ product_id: l.productId, name: l.name.trim(), category: groupOf(l), qty: l.qty, cost_price: l.cost || null, price: l.price || null, last_price: l.last })),
         },
       });
       toast.success(`Added ${plural(items, "item")} to ${store.name}.`);
@@ -201,7 +201,7 @@ const StockArrived = () => {
                   <div className="q-wk"><h2 className="min-w-0 break-words">{l.name || "New item"}</h2><span className="q-k whitespace-nowrap">{l.productId ? (k ? `${k.qty} in stock now` : "") : "New product"}</span></div>
                   {l.text && <p className="q-k break-words">Paper says: {l.text}</p>}
                   {!l.productId && (
-                    <div className="mt-4 grid gap-3 min-[600px]:grid-cols-[1fr_180px]">
+                    <div className="mt-4 grid gap-3 min-[600px]:grid-cols-[1fr_220px]">
                       <div className="relative">
                         <Field label="Product name" value={l.name} state={!l.name.trim() && "missing"} autoComplete="off" onFocus={() => setFocus(l.key)} onBlur={() => setTimeout(() => setFocus((f) => (f === l.key ? "" : f)), 150)} onChange={(e) => edit(l.key, { name: e.target.value })} />
                         {options.length > 0 && (
@@ -211,7 +211,7 @@ const StockArrived = () => {
                           </ul>
                         )}
                       </div>
-                      <div><p className="q-label">Type</p><Pick label="Type" value={l.category} onChange={(category) => edit(l.key, { category })} options={CATEGORIES.map((c) => ({ value: c, label: c }))} /></div>
+                      <div><p className="q-label">Category</p><Pick label="Category" value={groupOf(l)} onChange={(category) => edit(l.key, { category })} options={GROUPS.map((c) => ({ value: c, label: c }))} /></div>
                     </div>
                   )}
                   <div className="q-fs">

@@ -12,9 +12,11 @@ import { signOutTill, type Me } from "@/pos/session";
 import { signInStaff } from "@/lib/supabase";
 import PasswordInput from "@/components/PasswordInput";
 import { searchProducts } from "@/lib/search";
+import { groupOf, groupsIn } from "@/lib/groups";
 import { supabase } from "@/lib/supabase";
 import { printReceipt } from "@/lib/printReceipt";
 import ClockCheck from "@/components/ClockCheck";
+import { realPhoto } from "@/lib/realPhoto";
 import { formatPrice } from "@/lib/format";
 import PosReceipt from "./PosReceipt";
 import PosCustomers from "./PosCustomers";
@@ -33,9 +35,6 @@ const Clock24 = () => {
 };
 import type { Product } from "@/data/products";
 
-/** Friendlier names for the old POS's product types. */
-const TYPE_NAMES: Record<string, string> = { Airpord: "Earbuds", Padwired: "Gamepads & mice", "Game Pad": "Gamepads & mice", Mouse: "Gamepads & mice", Keybord: "Keyboards", "System Charger": "Laptop chargers & accessories", "Laptop Accessory": "Laptop chargers & accessories", "Laptop Stand": "Laptop chargers & accessories", Glass: "Screen guards", "Screen Guard": "Screen guards", "Memory Card": "Flash & memory cards", Flash: "Flash & memory cards", Phone: "Phones", Laptops: "Laptops", Touch: "Torches", Guard: "Surge guards", Hanger: "Phone holders & stands", "Phone Stand": "Phone holders & stands", Earphone: "Earphones", Headset: "Headsets", Charger: "Chargers", "Car Charger": "Car chargers", Battery: "Batteries", Extension: "Extensions", "Power Bank": "Power banks", Bulb: "Bulbs", Fan: "Fans", Solar: "Solar", Watch: "Watches", Dongle: "Dongles", Mifi: "Mifi", Clipper: "Clippers", Speaker: "Speakers", Pouch: "Pouches", "Screen Lcd": "Screens", "Down Pane": "Other" };
-const typeOf = (p: { subcategory: string | null; category: string }) => (p.subcategory ? TYPE_NAMES[p.subcategory] ?? p.subcategory : p.category);
 const METHODS: { id: PaymentMethod; label: string }[] = [
   { id: "cash", label: "Cash" },
   { id: "transfer", label: "Transfer" },
@@ -135,18 +134,13 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
     const asProducts = products.map((p) => ({ ...p, price: p.base_price, inStock: true, stock: 0 }) as unknown as Product);
     const base = query.trim() ? searchProducts(asProducts, query).map((p) => products.find((x) => x.id === p.id)!) : products;
     const barcodeHit = products.filter((p) => p.barcode && p.barcode === query.trim());
-    const list = [...barcodeHit, ...base.filter((p) => !barcodeHit.includes(p))].filter((p) => dept === "All" || typeOf(p) === dept);
+    const list = [...barcodeHit, ...base.filter((p) => !barcodeHit.includes(p))].filter((p) => dept === "All" || groupOf(p) === dept);
     // Items this store actually has come first; when not searching, keep them in name order.
     const inStock = (id: string) => ((stock.get(id)?.qty ?? 0) > 0 ? 0 : 1);
     const sold = (id: string) => soldCount.get(id) ?? 0;
     return query.trim() ? list : [...list].sort((a, b) => inStock(a.id) - inStock(b.id) || sold(b.id) - sold(a.id) || a.name.localeCompare(b.name));
   }, [products, query, dept, stock, soldCount]);
-  // Category chips come from the products themselves, biggest first.
-  const depts = useMemo(() => {
-    const n = new Map<string, number>();
-    for (const p of products) n.set(typeOf(p), (n.get(typeOf(p)) ?? 0) + 1);
-    return ["All", ...[...n.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k)];
-  }, [products]);
+  const depts = useMemo(() => ["All", ...groupsIn(products)], [products]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -335,7 +329,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
                   ref={searchRef}
                   autoFocus
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => { if (!query) setDept("All"); setQuery(e.target.value); }}
                   onKeyDown={(e) => { if (e.key === "Enter") onSearchEnter(); if (e.key === "Escape") setQuery(""); }}
                   placeholder="Search or scan"
                   aria-label="Search or scan"
@@ -347,11 +341,12 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
                 <Plus /> <span className="hidden sm:inline">Quick sale</span><span className="sm:hidden">Quick</span> <span className="p-key hidden lg:inline">F4</span>
               </button>
             </div>
-            <div className="p-chips">
-              {depts.map((d) => <button key={d} aria-pressed={dept === d} onClick={() => setDept(d)} className="p-chip">{d}</button>)}
-            </div>
           </div>
-          <div className="flex-1 overflow-y-auto px-4 pb-28 sm:px-5 lg:pb-5">
+          <div className="p-body">
+          <div className="p-chips" role="group" aria-label="Categories">
+            {depts.map((d) => <button key={d} aria-pressed={dept === d} onClick={() => setDept(d)} className="p-chip">{d}</button>)}
+          </div>
+          <div className="min-w-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-5 lg:pb-5">
             {products.length === 0 ? (
               <div className="p-none"><b>No products on this POS yet</b><p className="p-k">They download by themselves when the POS is online. You can still sell with Quick sale.</p></div>
             ) : (
@@ -363,9 +358,9 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
                   const code = p.barcode && !/^PRD-/i.test(p.barcode) ? p.barcode : null;
                   const info = [p.condition === "UK Used" ? "UK-used" : p.condition, code].filter(Boolean).join(", ");
                   return (
-                    <div key={p.id} className={`p-card ${inCart > 0 ? "on" : ""} ${p.image ? "im" : ""}`}>
+                    <div key={p.id} className={`p-card ${inCart > 0 ? "on" : ""} ${realPhoto(p.image) ? "im" : ""}`}>
                       <button onClick={() => add(p.id)} aria-label={`Add ${p.name}`}>
-                        {p.image && <img src={p.image} alt="" loading="lazy" />}
+                        {realPhoto(p.image) && <img src={realPhoto(p.image)!} alt="" loading="lazy" />}
                         <span className="tx">
                           <span className="nm">{p.name}</span>
                           {info && <span className="p-k p-sm">{info}</span>}
@@ -400,6 +395,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
                 <button onClick={() => { setQuick({ name: query, price: "", qty: "1" }); setQuickOpen(true); }} className="p-btn go mt-3">Sell as a quick sale</button>
               </div>
             )}
+          </div>
           </div>
         </section>
         <aside className="hidden w-[420px] shrink-0 overflow-hidden rounded-tl-[20px] bg-white lg:block">{cart}</aside>

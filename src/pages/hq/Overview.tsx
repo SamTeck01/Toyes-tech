@@ -4,6 +4,7 @@ import { Helmet } from "react-helmet-async";
 import { useHQ } from "@/hq/HQContext";
 import { fetchSales, fetchStaffNames, fetchStock, takings, startOfDay, saleTitle, ymd, type SaleRow, type StockRow } from "@/hq/data";
 import { supabase } from "@/lib/supabase";
+import { realPhoto } from "@/lib/realPhoto";
 import { formatPrice } from "@/lib/format";
 import { Top, Box, Row, Pick, Bars, Blocks, Failed, Empty, Ic, PAY, clock, dayMonth, first, lenCls, plural, shortStore, span, type Bar } from "@/components/hq/ui";
 
@@ -105,7 +106,7 @@ const Overview = () => {
     return `/admin/inventory?show=${f}&store=${[...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ""}`;
   };
   const debtRows = debts.slice(0, 4 - Number(out.length > 0) - Number(low.length > 0));
-  const image = photo && photo.id === best?.id ? photo.image : null;
+  const image = photo && photo.id === best?.id ? realPhoto(photo.image) : null;
 
   return (
     <>

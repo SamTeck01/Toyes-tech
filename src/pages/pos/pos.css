@@ -49,7 +49,8 @@ body.pos button { touch-action: manipulation; }
 .p-find > svg { position: absolute; left: 17px; top: 17px; width: 22px; height: 22px; color: var(--p-mut); pointer-events: none; }
 .p-find .p-in { height: 56px; border-color: transparent; border-radius: 14px; padding: 0 52px 0 50px; font-size: 17px; }
 .p-find .p-ib { position: absolute; right: 6px; top: 6px; }
-.p-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; }
+.p-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.p-chips { display: flex; flex: none; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 0 20px 12px; }
 .p-chips::-webkit-scrollbar { display: none; }
 .p-chip { flex: none; min-height: 44px; padding: 0 16px; border-radius: 12px; background: #fff; white-space: nowrap; }
 .p-chip[aria-pressed=true] { background: var(--p-ink); color: #fff; font-weight: 500; }
@@ -143,9 +144,15 @@ body.pos [role=dialog] :is(.font-bold, .font-semibold):not(.receipt *) { font-we
 .p-in1 h1 { font-size: 26px; line-height: 34px; font-weight: 500; letter-spacing: -.02em; }
 .p-in1 form { display: grid; gap: 16px; margin-top: 22px; }
 
+/* On a laptop the categories stand down the side, all in view. */
+@media (min-width: 1200px) {
+  .p-body { flex-direction: row; }
+  .p-chips { flex-direction: column; width: 196px; gap: 2px; overflow: hidden auto; padding: 0 0 20px 20px; }
+  .p-chip { background: transparent; text-align: left; padding: 0 14px; } .p-chip:hover { background: #ECEAE5; } .p-chip[aria-pressed=true]:hover { background: var(--p-ink); }
+}
 @media (max-width: 1023px) { .p-side .hd { padding-right: 60px; } .p-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); } }
 @media (max-width: 639px) {
-  .p-top { padding: 8px 16px; gap: 8px; } .p-top > .st span { display: none; } .p-chips { margin: 0 -16px; padding: 0 16px; }
+  .p-top { padding: 8px 16px; gap: 8px; } .p-top > .st span { display: none; } .p-chips { padding: 0 16px 12px; }
   .p-sync { padding: 0 11px; font-size: 14px; }
   .p-grid { gap: 10px; } .p-in1 .bx { padding: 22px 20px; }
   body.pos [role=dialog].p-sheet { width: 100%; border-radius: 0; padding: 20px 16px; }
