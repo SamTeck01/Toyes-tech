@@ -1,4 +1,7 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyPage } from "@/lib/lazyPage";
+import ErrorBoundary from "@/components/ErrorBoundary";
+import PageLoading from "@/components/PageLoading";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
@@ -28,10 +31,10 @@ import ScrollToTop from "./components/ScrollToTop";
 import { AuthProvider } from "./context/AuthContext";
 
 // Admin area is code-split so shoppers don't download it.
-const AdminOrders = lazy(() => import("./pages/admin/AdminOrders"));
-const AdminReviews = lazy(() => import("./pages/admin/AdminReviews"));
-const PosApp = lazy(() => import("./pages/pos/PosApp"));
-const HQArea = lazy(() => import("./pages/hq/HQArea"));
+const AdminOrders = lazyPage(() => import("./pages/admin/AdminOrders"));
+const AdminReviews = lazyPage(() => import("./pages/admin/AdminReviews"));
+const PosApp = lazyPage(() => import("./pages/pos/PosApp"));
+const HQArea = lazyPage(() => import("./pages/hq/HQArea"));
 
 import { ThemeProvider } from "./context/ThemeContext";
 import { ThemeWatcher } from "./components/ThemeWatcher";
@@ -55,7 +58,8 @@ const App = () => (
                     <BrowserRouter>
                       <ThemeWatcher />
                       <ScrollToTop />
-                      <Suspense fallback={<div className="min-h-screen" />}>
+                      <ErrorBoundary>
+                      <Suspense fallback={<PageLoading />}>
                       <Routes>
                         <Route path="/" element={<Index />} />
                       <Route path="/shop" element={<Shop />} />
@@ -81,6 +85,7 @@ const App = () => (
                       <Route path="*" element={<NotFound />} />
                     </Routes>
                       </Suspense>
+                      </ErrorBoundary>
                   </BrowserRouter>
                 </CartProvider>
               </WishlistProvider>

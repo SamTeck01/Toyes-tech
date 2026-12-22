@@ -4,6 +4,7 @@ import { useHQ } from "@/hq/HQContext";
 import { LogoMark } from "@/components/Logo";
 import { cn } from "@/lib/utils";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import PageLoading from "@/components/PageLoading";
 import ClockCheck from "@/components/ClockCheck";
 import { Ic, Panel, Row, type QIcon } from "@/components/hq/ui";
 
@@ -21,7 +22,7 @@ const HQLayout = () => {
   const { pathname } = useLocation();
   const [open, setOpen] = useState<"more" | "settings" | null>(null);
   useEffect(() => { setOpen(null); window.scrollTo(0, 0); }, [pathname]);
-  if (loading) return <div className="min-h-screen" />;
+  if (loading) return <PageLoading />;
   if (!me) return <Navigate to="/admin/login" replace />;
 
   const isOn = (n: (typeof NAV)[number]) => (n.to === "/admin" ? pathname === n.to : pathname.startsWith(n.to) || (!!n.also && pathname.startsWith(n.also)));
