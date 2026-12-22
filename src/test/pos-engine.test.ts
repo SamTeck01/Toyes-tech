@@ -153,3 +153,52 @@ describe("shifts and PINs", () => {
     expect(pin_hash).not.toContain("1234");
   });
 });
+
+describe("a sale made while the till is already syncing", () => {
+  const sell = () => recordSale({ cashier, lines: [jbl], discount: 0, payments: [{ method: "cash", amount: 135000 }] });
+  /** Hold the product download open, so a sale can land after the queue was read. */
+  const holdPull = () => {
+    const pull = fake.server.pull.bind(fake.server);
+    let release = () => {}, reached = () => {}, pulls = 0;
+    const gate = new Promise<void>((r) => (release = r)), atPull = new Promise<void>((r) => (reached = r));
+    fake.server.pull = async (id) => { pulls++; reached(); await gate; return pull(id); };
+    return { release: () => release(), atPull, pulls: () => pulls };
+  };
+
+  it("is sent as soon as that sync ends", async () => {
+    const hold = holdPull();
+    const first = syncNow();
+    await hold.atPull;
+    const sale = await sell();
+    expect(fake.received).toHaveLength(0);
+    hold.release();
+    await first;
+    expect(fake.received.map((r) => r.id)).toEqual([sale.id]);
+    expect((await localDb.sales.get(sale.id))?.sync).toBe("synced");
+    expect(getStatus().pending).toBe(0);
+    expect((await localDb.inventory.get("g3"))?.qty).toBe(9);
+  });
+  it("stays safe and doesn't loop when the internet drops", async () => {
+    const hold = holdPull();
+    const first = syncNow();
+    await hold.atPull;
+    const sale = await sell();
+    fake.state.mode = "offline";
+    hold.release();
+    await first;
+    expect(fake.received).toHaveLength(0);
+    expect((await localDb.outbox.get(sale.id))?.attempts).toBe(1);
+    fake.state.mode = "ok";
+    await syncNow();
+    expect(fake.received).toHaveLength(1);
+  });
+  it("runs only once when nothing new was sold", async () => {
+    const hold = holdPull();
+    const first = syncNow();
+    await hold.atPull;
+    void syncNow();
+    hold.release();
+    await first;
+    expect(hold.pulls()).toBe(1);
+  });
+});

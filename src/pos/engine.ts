@@ -123,7 +123,7 @@ export const recordSale = async (input: NewSale, isOnline = typeof navigator ===
     }
   });
   await refreshCounts();
-  void syncNow(); // try straight away; harmless if offline
+  void sendNow(); // try straight away; harmless if offline
   return sale;
 };
 
@@ -151,7 +151,7 @@ export const openShift = async (cashier_id: string, opening_cash: number) => {
     await localDb.outbox.add({ id: shift.id, kind: "shift", payload: { ...shift, store_id: device.store_id, device_id: device.device_id }, created_at: shift.opened_at, attempts: 0 });
   });
   await refreshCounts();
-  void syncNow();
+  void sendNow();
   return shift;
 };
 
@@ -176,7 +176,7 @@ export const closeShift = async (shift: LocalShift, counted_cash: number, note?:
     await localDb.outbox.put({ id: `${shift.id}:close`, kind: "shift", payload: { ...closed, store_id: device.store_id, device_id: device.device_id, note }, created_at: closed.closed_at, attempts: 0 });
   });
   await refreshCounts();
-  void syncNow();
+  void sendNow();
   return { closed, expected, difference: money(closed.counted_cash - expected) };
 };
 
@@ -184,6 +184,7 @@ export const closeShift = async (shift: LocalShift, counted_cash: number, note?:
 
 let server: PosServer | null = null;
 let running: Promise<void> | null = null;
+let moreToSend = false;
 let timer: ReturnType<typeof setInterval> | null = null;
 
 export const configureServer = (s: PosServer | null) => {
@@ -194,76 +195,95 @@ export const configureServer = (s: PosServer | null) => {
 export const syncNow = (): Promise<void> => {
   if (running) return running;
   running = (async () => {
-    const online = typeof navigator === "undefined" ? true : navigator.onLine;
-    if (!server) return;
-    if (!online) {
-      emit({ online: false, problem: "offline" });
-      await refreshCounts();
-      return;
-    }
-    emit({ online: true, syncing: true });
     try {
-      const queue = await localDb.outbox.orderBy("created_at").filter((o) => !o.failed).toArray();
-      let sentSales = 0;
-      for (const item of queue) {
-        try {
-          if (item.kind === "sale") await server.submitSale(item.payload);
-          else await server.saveShift(item.payload);
-          await localDb.transaction("rw", localDb.outbox, localDb.sales, async () => {
-            await localDb.outbox.delete(item.id);
-            if (item.kind === "sale") await localDb.sales.update(item.id, { sync: "synced", sync_error: undefined });
-          });
-          if (item.kind === "sale") sentSales++;
-        } catch (e) {
-          const message = e instanceof Error ? e.message : String(e);
-          if (e instanceof RejectedError) {
-            // The server refused it (e.g. a permission problem). Keep it safely and let a manager see it; move on.
-            await localDb.outbox.update(item.id, { failed: true, last_error: message, attempts: item.attempts + 1 });
-            if (item.kind === "sale") await localDb.sales.update(item.id, { sync: "failed", sync_error: message });
-            continue;
-          }
-          await localDb.outbox.update(item.id, { last_error: message, attempts: item.attempts + 1 });
-          throw e; // network or sign-in problem: stop and retry later, keeping order
-        }
-      }
-      if (sentSales) void server.notify().catch(() => undefined); // WhatsApp alerts; the server also retries on a timer
-      const device = await getDevice();
-      if (device) {
-        const data = await server.pull(device.store_id);
-        await localDb.transaction("rw", [localDb.products, localDb.inventory, localDb.staff, localDb.sales], async () => {
-          // Server stock already includes synced sales; add back sales still waiting to sync so the till stays accurate.
-          const pendingSales = await localDb.sales.where("sync").equals("pending").toArray();
-          const pendingQty = new Map<string, number>();
-          pendingSales.forEach((s) => s.lines.forEach((l) => l.product_id && pendingQty.set(l.product_id, (pendingQty.get(l.product_id) ?? 0) + l.quantity)));
-          await localDb.products.clear();
-          await localDb.products.bulkPut(data.products);
-          await localDb.inventory.clear();
-          await localDb.inventory.bulkPut(data.inventory.map((i) => ({ ...i, qty: i.qty - (pendingQty.get(i.product_id) ?? 0) })));
-          await localDb.staff.clear();
-          await localDb.staff.bulkPut(data.staff);
-          // HQ may correct a sale (a date fixed after a wrong laptop clock, a refund made in HQ): keep this till's copy the same.
-          for (const t of data.saleTimes ?? []) {
-            const local = await localDb.sales.get(t.id);
-            if (!local || local.sync !== "synced") continue;
-            const patch: Partial<typeof local> = {};
-            if (new Date(local.created_at).getTime() !== new Date(t.created_at).getTime()) patch.created_at = new Date(t.created_at).toISOString();
-            if (t.status === "refunded" && local.status !== "refunded") patch.status = "refunded";
-            if (Object.keys(patch).length) await localDb.sales.update(t.id, patch);
-          }
-        });
-      }
-      emit({ problem: "none", message: undefined, lastSyncAt: new Date().toISOString() });
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      emit({ problem: e instanceof AuthError ? "auth" : e instanceof NetworkError ? "offline" : "server", message });
+      let ok: boolean;
+      do {
+        moreToSend = false;
+        ok = await syncOnce();
+      } while (ok && moreToSend);
     } finally {
-      emit({ syncing: false });
-      await refreshCounts();
+      running = null;
     }
-  })().finally(() => {
-    running = null;
-  });
+  })();
   return running;
+};
+
+/** For new sales and shifts. A sync already under way has read its queue, so ask it to go round once more. */
+const sendNow = (): Promise<void> => {
+  if (running) moreToSend = true;
+  return syncNow();
+};
+
+/** One round. True if everything went through. */
+const syncOnce = async (): Promise<boolean> => {
+  const online = typeof navigator === "undefined" ? true : navigator.onLine;
+  if (!server) return false;
+  if (!online) {
+    emit({ online: false, problem: "offline" });
+    await refreshCounts();
+    return false;
+  }
+  emit({ online: true, syncing: true });
+  try {
+    const queue = await localDb.outbox.orderBy("created_at").filter((o) => !o.failed).toArray();
+    let sentSales = 0;
+    for (const item of queue) {
+      try {
+        if (item.kind === "sale") await server.submitSale(item.payload);
+        else await server.saveShift(item.payload);
+        await localDb.transaction("rw", localDb.outbox, localDb.sales, async () => {
+          await localDb.outbox.delete(item.id);
+          if (item.kind === "sale") await localDb.sales.update(item.id, { sync: "synced", sync_error: undefined });
+        });
+        if (item.kind === "sale") sentSales++;
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        if (e instanceof RejectedError) {
+          // The server refused it (e.g. a permission problem). Keep it safely and let a manager see it; move on.
+          await localDb.outbox.update(item.id, { failed: true, last_error: message, attempts: item.attempts + 1 });
+          if (item.kind === "sale") await localDb.sales.update(item.id, { sync: "failed", sync_error: message });
+          continue;
+        }
+        await localDb.outbox.update(item.id, { last_error: message, attempts: item.attempts + 1 });
+        throw e; // network or sign-in problem: stop and retry later, keeping order
+      }
+    }
+    if (sentSales) void server.notify().catch(() => undefined); // WhatsApp alerts; the server also retries on a timer
+    const device = await getDevice();
+    if (device) {
+      const data = await server.pull(device.store_id);
+      await localDb.transaction("rw", [localDb.products, localDb.inventory, localDb.staff, localDb.sales], async () => {
+        // Server stock already includes synced sales; add back sales still waiting to sync so the till stays accurate.
+        const pendingSales = await localDb.sales.where("sync").equals("pending").toArray();
+        const pendingQty = new Map<string, number>();
+        pendingSales.forEach((s) => s.lines.forEach((l) => l.product_id && pendingQty.set(l.product_id, (pendingQty.get(l.product_id) ?? 0) + l.quantity)));
+        await localDb.products.clear();
+        await localDb.products.bulkPut(data.products);
+        await localDb.inventory.clear();
+        await localDb.inventory.bulkPut(data.inventory.map((i) => ({ ...i, qty: i.qty - (pendingQty.get(i.product_id) ?? 0) })));
+        await localDb.staff.clear();
+        await localDb.staff.bulkPut(data.staff);
+        // HQ may correct a sale (a date fixed after a wrong laptop clock, a refund made in HQ): keep this till's copy the same.
+        for (const t of data.saleTimes ?? []) {
+          const local = await localDb.sales.get(t.id);
+          if (!local || local.sync !== "synced") continue;
+          const patch: Partial<typeof local> = {};
+          if (new Date(local.created_at).getTime() !== new Date(t.created_at).getTime()) patch.created_at = new Date(t.created_at).toISOString();
+          if (t.status === "refunded" && local.status !== "refunded") patch.status = "refunded";
+          if (Object.keys(patch).length) await localDb.sales.update(t.id, patch);
+        }
+      });
+    }
+    emit({ problem: "none", message: undefined, lastSyncAt: new Date().toISOString() });
+    return true;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    emit({ problem: e instanceof AuthError ? "auth" : e instanceof NetworkError ? "offline" : "server", message });
+    return false;
+  } finally {
+    emit({ syncing: false });
+    await refreshCounts();
+  }
 };
 
 /** Start background syncing: every 20s, when the internet comes back, and when the tab regains focus. */
@@ -284,7 +304,7 @@ export const retryFailed = async () => {
   await Promise.all(all.filter((o) => o.failed).map((o) => localDb.outbox.update(o.id, { failed: false })));
   await localDb.sales.where("sync").equals("failed").modify({ sync: "pending" });
   await refreshCounts();
-  return syncNow();
+  return sendNow();
 };
 
 // ───────────────────────── PINs ─────────────────────────
