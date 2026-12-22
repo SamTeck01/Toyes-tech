@@ -160,7 +160,7 @@ const Overview = () => {
         </Box>
 
         <section className="q-p q-best" style={span({ s: 6, m: 24, o: 5 })}>
-          {image ? <img src={image} alt="" className="pic" /> : <div className="pic grid place-items-center text-[#A19D96]"><Ic n="Stock" /></div>}
+          {image ? <img src={image} alt="" className="pic" /> : <div className="pic grid place-items-center bg-[#ECEAE6] text-[#A19D96]"><Ic n="Stock" /></div>}
           <div><small>Best seller this week</small>{best ? <><b className="line-clamp-2">{best.name}</b><p className="q-v">{formatPrice(best.value)}</p><small>{best.qty.toLocaleString("en-NG")} sold</small></> : <b>{past ? "No sales yet" : "\u00a0"}</b>}</div>
         </section>
       </div>

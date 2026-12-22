@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
-import { Search, Plus, Minus, Trash2, X, Menu, ChevronDown } from "@/components/icons";
+import { Search, Plus, Minus, Trash2, X, Menu, ChevronDown, Image as Photo } from "@/components/icons";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { localDb, getMeta, setMeta, type LocalSale, type LocalStaff, type SaleLine, type PaymentMethod } from "@/pos/localdb";
@@ -358,9 +358,9 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
                   const code = p.barcode && !/^PRD-/i.test(p.barcode) ? p.barcode : null;
                   const info = [p.condition === "UK Used" ? "UK-used" : p.condition, code].filter(Boolean).join(", ");
                   return (
-                    <div key={p.id} className={`p-card ${inCart > 0 ? "on" : ""} ${realPhoto(p.image) ? "im" : ""}`}>
+                    <div key={p.id} className={`p-card ${inCart > 0 ? "on" : ""} im`}>
                       <button onClick={() => add(p.id)} aria-label={`Add ${p.name}`}>
-                        {realPhoto(p.image) && <img src={realPhoto(p.image)!} alt="" loading="lazy" />}
+                        {realPhoto(p.image) ? <img src={realPhoto(p.image)!} alt="" loading="lazy" /> : <span className="ph" aria-hidden="true"><Photo /></span>}
                         <span className="tx">
                           <span className="nm">{p.name}</span>
                           {info && <span className="p-k p-sm">{info}</span>}
