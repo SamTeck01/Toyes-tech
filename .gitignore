@@ -28,3 +28,4 @@ supabase/functions/.local-ca.pem
 supabase/.env.local-test
 supabase/.temp
 supabase/.branches
+pos-screenshots/
