@@ -38,7 +38,7 @@ const Cart = () => {
                   <button type="button" aria-label={`One more ${i.product.name}`} onClick={() => updateQuantity(i.cartItemId, i.quantity + 1)}><Ic n="plus" /></button>
                 </div>
               </div>
-              <div className="rt"><span>{formatPrice(i.unitPrice * i.quantity)}</span><button type="button" aria-label={`Remove ${i.product.name}`} onClick={() => removeFromCart(i.cartItemId)}>Remove</button></div>
+              <div className="rt"><span>{formatPrice(i.unitPrice * i.quantity)}</span><button type="button" aria-label={`Remove ${i.product.name}`} onClick={() => removeFromCart(i.cartItemId)}><Ic n="trash" />Remove</button></div>
             </div>
           ))}
           {extras.length > 0 && (

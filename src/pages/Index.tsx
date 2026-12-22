@@ -10,11 +10,11 @@ import { getRecentlyViewed } from "@/lib/recentlyViewed";
 import type { Product } from "@/data/products";
 
 const CHECKS = [
-  ["Sourced", "From trusted UK suppliers, never unknown sellers."],
-  ["Tested", "Screen, cameras, speakers, Face ID or fingerprint, ports and network."],
-  ["Battery checked", "Shown on the product page. Below 80% is not sold."],
-  ["Covered", "A Toyes Tech warranty, and 7 days to return it."],
-];
+  ["truck", "Sourced", "From trusted UK suppliers, never unknown sellers."],
+  ["find", "Tested", "Screen, cameras, speakers, Face ID or fingerprint, ports and network."],
+  ["zap", "Battery checked", "Shown on the product page. Below 80% is not sold."],
+  ["shield", "Covered", "A Toyes Tech warranty, and 7 days to return it."],
+] as const;
 
 const FAQS = [
   ["How long does delivery take?", `${days(DELIVERY_ZONES.local.eta)} in Ilorin and the rest of Kwara, and ${farDays} in other states. Delivery starts at ${formatPrice(DELIVERY_ZONES.local.fee)} and is free from ${formatPrice(FREE_DELIVERY_THRESHOLD)}.`],
@@ -43,7 +43,7 @@ const Index = () => {
     <Page title="Toyes Tech | Gadgets, Phones & Laptops">
       <div className="s-hero">
         <div>
-          <h1>New phones, and UK-used ones we test first.</h1>
+          <h1>New phones, and UK‑used ones we test first.</h1>
           <p>Phones, laptops and gadgets, delivered across Nigeria or ready to pick up in store.</p>
           <Link to="/shop?category=Phones" className="s-btn wh">Shop phones</Link>
         </div>
@@ -58,7 +58,7 @@ const Index = () => {
 
       <section className="s-sec">
         <div className="s-hd"><h2>Popular right now</h2><Link to="/shop" className="s-lk">See everything</Link></div>
-        <div className="s-grid">{popular.map((p) => <Card key={p.id} p={p} />)}</div>
+        <div className="s-grid s-four">{popular.map((p) => <Card key={p.id} p={p} />)}</div>
       </section>
 
       <section className="s-check">
@@ -67,7 +67,7 @@ const Index = () => {
           <p className="s-k">UK-used should mean nearly new.</p>
           <Link to="/shop?condition=UK%20Used" className="s-btn wh">Shop UK-used</Link>
         </div>
-        <ul>{CHECKS.map(([a, b]) => <li key={a}><b>{a}</b><p className="s-k">{b}</p></li>)}</ul>
+        <ul>{CHECKS.map(([i, a, b]) => <li key={a}><Ic n={i} /><b>{a}</b><p className="s-k">{b}</p></li>)}</ul>
       </section>
 
       <section className="s-sec">

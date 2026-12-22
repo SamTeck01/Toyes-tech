@@ -114,14 +114,14 @@ const Page = ({ title, bare, bar, head, children }: Props) => {
         <footer className="s-foot">
           <div className="s-w">
             <span>© {new Date().getFullYear()} Toyes Tech</span>
-            <Link to="/orders" className="s-lk">Track an order</Link>
-            <Link to="/wishlist" className="s-lk">Saved items</Link>
-            <Link to="/terms#delivery" className="s-lk">Delivery and returns</Link>
-            <Link to="/contact" className="s-lk">Our stores</Link>
+            <Link to="/orders" className="s-lk"><Ic n="truck" />Track an order</Link>
+            <Link to="/wishlist" className="s-lk"><Ic n="heart" />Saved items</Link>
+            <Link to="/terms#delivery" className="s-lk"><Ic n="box" />Delivery and returns</Link>
+            <Link to="/contact" className="s-lk"><Ic n="pin" />Our stores</Link>
             <a href={whatsappLink("Hi Toyes Tech, I have a question about a product.")} target="_blank" rel="noopener noreferrer" className="s-lk"><Ic n="chat" />WhatsApp</a>
-            <Link to="/privacy" className="s-lk">Privacy</Link>
-            <Link to="/terms" className="s-lk">Terms</Link>
-            <Link to="/admin/login" className="s-lk">Admin</Link>
+            <Link to="/privacy" className="s-lk"><Ic n="shield" />Privacy</Link>
+            <Link to="/terms" className="s-lk"><Ic n="doc" />Terms</Link>
+            <Link to="/admin/login" className="s-lk"><Ic n="lock" />Admin</Link>
           </div>
         </footer>
       )}
@@ -133,14 +133,15 @@ const Page = ({ title, bare, bar, head, children }: Props) => {
           <Brand /><button type="button" className="s-ib" aria-label="Close" onClick={() => menu.current?.close()}><Ic n="x" /></button>
         </div>
         <ul>
-          {CATS.map((c) => <li key={c.label}><Link to={catLink(c)}>{c.label}</Link></li>)}
-          <li><Link to="/shop?condition=UK%20Used">UK-used</Link></li>
+          {CATS.map((c) => <li key={c.label}><Link to={catLink(c)}><Ic n={c.icon} />{c.label}</Link></li>)}
+          <li><Link to="/shop?condition=UK%20Used"><Ic n="shield" />UK-used</Link></li>
         </ul>
         <ul>
-          <li><Link to="/account">{user ? "Your account" : "Sign in"}</Link></li>
-          <li><Link to="/wishlist">Saved items</Link></li>
-          <li><Link to="/orders">Track an order</Link></li>
-          <li><Link to="/contact">Help</Link></li>
+          <li><Link to="/account"><Ic n="user" />{user ? "Your account" : "Sign in"}</Link></li>
+          <li><Link to="/wishlist"><Ic n="heart" />Saved items</Link></li>
+          <li><Link to="/orders"><Ic n="truck" />Track an order</Link></li>
+          <li><Link to="/contact"><Ic n="help" />Help</Link></li>
+          <li><Link to="/admin/login"><Ic n="lock" />Admin</Link></li>
         </ul>
       </dialog>
     </div>

@@ -1,11 +1,11 @@
-import { useEffect, useId, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { cn } from "@/lib/utils";
 import { formatPrice } from "@/lib/format";
 import { parse, selectAllOnFocus, nairaInWords, MAX_PRICE } from "@/components/MoneyInput";
 import type { NetStatus } from "@/lib/supabase";
-import { AlertTriangle, Check, ChevronRight, Offline, Package, Search, TrendingDown, X } from "@/components/icons";
+import { AlertTriangle, Cash, Check, ChevronDown, ChevronRight, CreditCard, Offline, Package, Receipt, Search, Smartphone, TrendingDown, X, type LucideIcon } from "@/components/icons";
 import PickerBase, { type PickerOption } from "./Picker";
 
 /** HQ's own parts (owner and managers). The POS keeps using ./kit, so changing these never changes the till. */
@@ -52,18 +52,29 @@ export const Top = ({ title, sub, back, asOf, children }: { title: ReactNode; su
 
 type Span = { s?: number; m?: number; o?: number };
 export const span = ({ s, m, o }: Span) => ({ ...(s ? { "--s": s } : {}), ...(m ? { "--m": m } : {}), ...(o ? { "--o": o } : {}) }) as CSSProperties;
-export const Box = ({ s, m, o, className, children, title, action }: Span & { className?: string; children: ReactNode; title?: ReactNode; action?: ReactNode }) => (
-  <section className={cn("q-p", title && "li", className)} style={span({ s, m, o })}>
-    {title && <div className="q-hd"><h2>{title}</h2>{action}</div>}
-    {children}
-  </section>
-);
+/** `fold`: on a phone the box starts closed and opens with a tap, so long pages stay short. Laptops always show it. */
+export const Box = ({ s, m, o, className, children, title, action, icon: I, fold, id }: Span & { className?: string; children: ReactNode; title?: ReactNode; action?: ReactNode; icon?: LucideIcon; fold?: ReactNode | true; id?: string }) => {
+  const asked = !!id && window.location.hash === `#${id}`;
+  const [open, setOpen] = useState(asked);
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => { if (asked) box.current?.scrollIntoView({ block: "center" }); }, [asked]);
+  const name = <>{I && <i className="q-ico"><I /></i>}<h2>{title}</h2></>;
+  return (
+    <section ref={box} id={id} className={cn("q-p", title && "li", fold && "fold", open && "open", className)} style={span({ s, m, o })}>
+      {title && (
+        <div className={cn("q-hd", fold && "q-lap")}><div className="q-nm">{name}</div>{action}</div>
+      )}
+      {fold && <button type="button" className="q-hd q-fold" aria-expanded={open} onClick={() => setOpen(!open)}><span className="q-nm">{name}</span>{fold !== true && !open && <span className="q-k">{fold}</span>}<ChevronDown className="q-ic" /></button>}
+      <div className="q-bd">{fold && action && <div className="q-fact">{action}</div>}{children}</div>
+    </section>
+  );
+};
 
-export const Row = ({ a, b, v, to, onClick, lead }: { a: ReactNode; b?: ReactNode; v?: ReactNode; to?: string; onClick?: () => void; lead?: ReactNode }) => {
-  const inner = <>{lead}<span className="q-l"><b>{a}</b>{b && <small>{b}</small>}</span>{v !== undefined && <span className="q-v">{v}</span>}{(to || onClick) && <Ic n="chev" />}</>;
+export const Row = ({ a, b, v, to, onClick, lead, icon: I, tone }: { icon?: LucideIcon; tone?: "bad" | "low"; a: ReactNode; b?: ReactNode; v?: ReactNode; to?: string; onClick?: () => void; lead?: ReactNode }) => {
+  const inner = <>{lead}{I && <i className={cn("q-ico", tone)}><I /></i>}<span className="q-l"><b>{a}</b>{b && <small>{b}</small>}</span>{v !== undefined && <span className="q-v">{v}</span>}{(to || onClick) && <Ic n="chev" />}</>;
   return <li>{to ? <Link to={to} className="q-r">{inner}</Link> : onClick ? <button type="button" onClick={onClick} className="q-r">{inner}</button> : <div className="q-r">{inner}</div>}</li>;
 };
-export const KV = ({ k, children, item }: { k: ReactNode; children: ReactNode; item?: boolean }) => <div className={cn("q-kv", item && "item")}><span>{k}</span><span>{children}</span></div>;
+export const KV = ({ k, children, item, icon: I }: { icon?: LucideIcon; k: ReactNode; children: ReactNode; item?: boolean }) => <div className={cn("q-kv", item && "item")}>{I ? <span className="q-ki"><I />{k}</span> : <span>{k}</span>}<span>{children}</span></div>;
 export const Note = ({ good, children }: { good?: boolean; children: ReactNode }) => <div className={cn("q-note", good && "y")}><Ic n={good ? "tick" : "warn"} /><div className="min-w-0">{children}</div></div>;
 export const Status = ({ kind, children }: { kind: "out" | "low" | "good"; children: ReactNode }) => <span className={cn("q-st", { out: "o", low: "w", good: "y" }[kind])}><Ic n={({ out: "x", low: "low", good: "tick" } as const)[kind]} />{children}</span>;
 export const StockStatus = ({ qty, low }: { qty: number; low: number }) => qty < 0 ? <Status kind="out">{qty}, needs a count</Status> : qty === 0 ? <Status kind="out">Out of stock</Status> : qty <= low ? <Status kind="low">Only {qty} left</Status> : <>{qty} left</>;
@@ -132,3 +143,9 @@ export const Lines = ({ rows }: { rows: { label: string; sub?: string; value: nu
   return <ul className="q-hb">{rows.map((r) => <li key={r.label}><div><span className="min-w-0">{r.label}{r.sub && <span className="q-k"> {r.sub}</span>}</span><span className="q-v">{formatPrice(r.value)}</span></div><i style={{ width: `${(r.value / top) * 100}%` }} /></li>)}</ul>;
 };
 export const PAY = [["card", "Card", "#111114"], ["cash", "Cash", "#8F8A82"], ["transfer", "Transfer", "#CFCBC4"]] as const;
+/** The icon for how a sale was paid. Split payments get the receipt. */
+export const payIcon = (methods: { method: string }[]): LucideIcon => {
+  const all = new Set(methods.map((m) => m.method));
+  if (all.size !== 1) return Receipt;
+  return all.has("cash") ? Cash : all.has("card") ? CreditCard : Smartphone;
+};

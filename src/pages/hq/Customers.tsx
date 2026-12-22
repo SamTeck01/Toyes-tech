@@ -4,7 +4,7 @@ import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
 import { useHQ, rpc } from "@/hq/HQContext";
 import { supabase } from "@/lib/supabase";
-import { Edit3, Phone, Plus, X } from "@/components/icons";
+import { Check, Edit3, Package, Phone, Plus, Receipt, TrendingUp, UserCard, Users, X } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { confirmAction } from "@/components/Confirm";
 import { Switch } from "@/components/ui/switch";
@@ -108,10 +108,10 @@ const Customers = () => {
               <p className={`q-mid ${lenCls(owed)}`}>{formatPrice(owed)}</p>
               <p className="q-k">{owing.length ? `On ${plural(owing.length, "bulk order")}` : "Nobody owes you right now."}</p>
               <div className="mt-auto pt-6">
-                <KV k="Bulk orders so far">{live.length.toLocaleString("en-NG")}</KV>
-                <KV k="Total">{formatPrice(add((o) => o.total))}</KV>
-                <KV k="Paid">{formatPrice(add((o) => o.paid))}</KV>
-                <KV k="Profit">{formatPrice(add(profitOf))}</KV>
+                <KV icon={Package} k="Bulk orders so far">{live.length.toLocaleString("en-NG")}</KV>
+                <KV icon={Receipt} k="Total">{formatPrice(add((o) => o.total))}</KV>
+                <KV icon={Check} k="Paid">{formatPrice(add((o) => o.paid))}</KV>
+                <KV icon={TrendingUp} k="Profit">{formatPrice(add(profitOf))}</KV>
               </div>
             </>
           )}
@@ -133,11 +133,11 @@ const Customers = () => {
           );
         })}
         {owing.length > FIRST && <div style={{ order: 2, gridColumn: "1 / -1" }}><button className="q-btn w" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${owing.length} unpaid orders`}</button></div>}
-        <Box o={3} title="All customers">
+        <Box o={3} icon={Users} title="All customers">
           {customers === null || orders === null ? wait("Customers", 3) : customers.length === 0 ? <Empty title="No customers yet.">{isOwner ? "Add your bulk buyers so cashiers can take their orders." : "The owner adds bulk-order customers."}</Empty> : (
             <ul className="q-rows">{customers.map((c) => {
               const v = owes(c.id), any = live.some((o) => o.customer_id === c.id);
-              return <Row key={c.id} a={c.name} b={`${[c.phone, storeName(c.store_id)].filter(Boolean).join(", ")}${c.active ? "" : ", hidden from the POS"}`} v={v > 0 ? `Owes ${formatPrice(v)}` : any ? <Status kind="good">Fully paid</Status> : <span className="q-k">No orders</span>} onClick={() => setPersonId(c.id)} />;
+              return <Row key={c.id} icon={UserCard} a={c.name} b={`${[c.phone, storeName(c.store_id)].filter(Boolean).join(", ")}${c.active ? "" : ", hidden from the POS"}`} v={v > 0 ? `Owes ${formatPrice(v)}` : any ? <Status kind="good">Fully paid</Status> : <span className="q-k">No orders</span>} onClick={() => setPersonId(c.id)} />;
             })}</ul>
           )}
         </Box>
@@ -148,7 +148,7 @@ const Customers = () => {
           <>
             {person.note && <p className="mt-3">{person.note}</p>}
             <div className="q-acts mb-3">{person.phone && <a className="q-btn q" href={`tel:${person.phone.replace(/[^\d+]/g, "")}`}><Phone />Call</a>}{isOwner && <button className="q-btn q" onClick={() => { setForm(person); setPersonId(""); }}><Edit3 />Edit</button>}</div>
-            {theirs.length ? <ul className="q-rows">{theirs.map((o) => <Row key={o.id} a={o.order_no} b={`${dayMonth(o.created_at)}, ${storeName(o.store_id)}, ${o.status === "cancelled" ? "cancelled" : o.paid >= o.total ? "fully paid" : `owes ${formatPrice(o.total - o.paid)}`}`} v={<span className={o.status === "cancelled" ? "q-cut" : ""}>{formatPrice(o.total)}</span>} onClick={() => openOrder(o.id)} />)}</ul> : <Empty title="No orders yet.">Cashiers take their orders at the POS.</Empty>}
+            {theirs.length ? <ul className="q-rows">{theirs.map((o) => <Row key={o.id} icon={Package} a={o.order_no} b={`${dayMonth(o.created_at)}, ${storeName(o.store_id)}, ${o.status === "cancelled" ? "cancelled" : o.paid >= o.total ? "fully paid" : `owes ${formatPrice(o.total - o.paid)}`}`} v={<span className={o.status === "cancelled" ? "q-cut" : ""}>{formatPrice(o.total)}</span>} onClick={() => openOrder(o.id)} />)}</ul> : <Empty title="No orders yet.">Cashiers take their orders at the POS.</Empty>}
           </>
         )}
       </Panel>

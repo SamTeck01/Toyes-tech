@@ -5,9 +5,9 @@ import { useHQ } from "@/hq/HQContext";
 import { fetchSales, fetchStaffNames, fetchStock, takings, startOfDay, saleTitle, ymd, type SaleRow, type StockRow } from "@/hq/data";
 import { supabase } from "@/lib/supabase";
 import { realPhoto } from "@/lib/realPhoto";
-import { CreditCard, Package, Receipt, Tag, TrendingUp, UserCard } from "@/components/icons";
+import { AlertTriangle, CreditCard, Package, PackageX, Receipt, Tag, TrendingDown, TrendingUp, UserCard, Users } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
-import { Top, Box, Row, Pick, Bars, Blocks, Failed, Empty, Ic, PAY, clock, dayMonth, first, lenCls, plural, shortStore, span, type Bar } from "@/components/hq/ui";
+import { Top, Box, Row, Pick, Bars, Blocks, Failed, Empty, Ic, PAY, clock, dayMonth, first, lenCls, plural, shortStore, span, type Bar, payIcon } from "@/components/hq/ui";
 
 type Owed = { id: string; customer: string; store_id: string; left: number; since: string };
 const live = (xs: SaleRow[]) => xs.filter((s) => s.status === "completed");
@@ -116,20 +116,21 @@ const Overview = () => {
         {isOwner && stores.length > 1 && <Pick bare label="Store" value={storeId || "all"} onChange={(v) => setStoreId(v === "all" ? "" : v)} options={[{ value: "all", label: "All stores" }, ...stores.map((s) => ({ value: s.id, label: s.name }))]} />}
       </Top>
 
-      <nav aria-label="What do you want to do?" className="q-home">
-        {([
-          ["/pos", CreditCard, "Open POS", "Sell to a customer"],
-          ["/admin/inventory/arrived", Package, "Stock arrived", "Add new deliveries"],
-          ["/admin/products?new=1", Tag, "Add a product", "Photo, price and stock"],
-          ["/admin/sales", Receipt, "Today's sales", "Receipts and refunds"],
-          ["/admin/reports", TrendingUp, "Reports", "Any day, week or month"],
-          ["/admin/customers", UserCard, "Who owes you", "Bulk orders and debts"],
-        ] as const).map(([to, I, a, b]) => <Link key={to} to={to}><i><I /></i><span><b>{a}</b><small>{b}</small></span></Link>)}
-      </nav>
 
       {isOwner && stores.length === 0 && <Box className="mt-4"><h2>Set up your stores</h2><p className="q-k">Add a store, then its stock and staff. Then sign in on each store's laptop at /pos.</p><Link to="/admin/stores" className="q-btn go mt-4">Add your first store</Link></Box>}
 
       <div className="q-g">
+        <nav aria-label="What do you want to do?" className="q-home" style={span({ o: 2 })}>
+          {([
+            ["/pos", CreditCard, "Open POS", "Sell to a customer"],
+            ["/admin/inventory/arrived", Package, "Stock arrived", "Add new deliveries"],
+            ["/admin/products?new=1", Tag, "Add a product", "Photo, price and stock"],
+            ["/admin/sales", Receipt, "Today's sales", "Receipts and refunds"],
+            ["/admin/reports", TrendingUp, "Reports", "Any day, week or month"],
+            ["/admin/customers", UserCard, "Who owes you", "Bulk orders and debts"],
+            ["/admin/staff", Users, "Staff", "Sales and shifts"],
+          ] as const).map(([to, I, a, b]) => <Link key={to} to={to} className={to === "/pos" ? "q-lap" : to === "/admin/staff" ? "q-phx" : ""}><i><I /></i><span><b>{a}</b><small>{b}</small></span></Link>)}
+        </nav>
         <Box s={10} m={12} o={1} className="A">
           <p className="q-k">Taken today</p>
           {today === null ? (bad.today ? <Failed what="Today's sales" retry={() => void loadToday()} /> : <Blocks rows={3} />) : (
@@ -152,19 +153,19 @@ const Overview = () => {
           {today && past ? <Bars bars={week} picked={picked} onPick={setPicked} /> : bad.past || bad.today ? <Failed what="The last 7 days" retry={() => { void loadPast(); void loadToday(); }} /> : <Blocks rows={4} />}
         </Box>
 
-        <Box s={9} m={12} o={2} title="Needs you" action={debts.length > debtRows.length && <Link to="/admin/customers" className="q-lk inline-flex items-center">See all</Link>}>
+        <Box s={9} m={12} o={2} icon={AlertTriangle} title="Needs you" action={debts.length > debtRows.length && <Link to="/admin/customers" className="q-lk inline-flex items-center">See all</Link>}>
           {owed === null || stock === null ? (bad.needs ? <Failed what="This list" retry={() => void loadNeeds()} /> : <Blocks />) : !debts.length && !out.length && !low.length ? <Empty title="Nothing needs you right now.">Unpaid orders and low stock show here.</Empty> : (
             <ul className="q-rows">
-              {debtRows.map((o) => <Row key={o.id} a={o.customer} b={`Owes since ${dayMonth(o.since)}, ${shortStore(storeName(o.store_id))}`} v={formatPrice(o.left)} to={`/admin/customers?order=${o.id}`} />)}
-              {out.length > 0 && <Row a="Out of stock" b={where(out)} v={plural(out.length, "product")} to={stockLink(out, "out")} />}
-              {low.length > 0 && <Row a="Running low" b={where(low)} v={plural(low.length, "product")} to={stockLink(low, "low")} />}
+              {debtRows.map((o) => <Row key={o.id} a={o.customer} b={`Owes since ${dayMonth(o.since)}, ${shortStore(storeName(o.store_id))}`} icon={UserCard} v={formatPrice(o.left)} to={`/admin/customers?order=${o.id}`} />)}
+              {out.length > 0 && <Row icon={PackageX} tone="bad" a="Out of stock" b={where(out)} v={plural(out.length, "product")} to={stockLink(out, "out")} />}
+              {low.length > 0 && <Row icon={TrendingDown} tone="low" a="Running low" b={where(low)} v={plural(low.length, "product")} to={stockLink(low, "low")} />}
             </ul>
           )}
         </Box>
 
-        <Box s={9} m={12} o={4} title="Latest sales" action={<Link to="/admin/sales" className="q-lk inline-flex items-center">See all</Link>}>
+        <Box s={9} m={12} o={4} icon={Receipt} title="Latest sales" action={<Link to="/admin/sales" className="q-lk inline-flex items-center">See all</Link>}>
           {today === null ? (bad.today ? <Failed what="Latest sales" retry={() => void loadToday()} /> : <Blocks />) : now.length === 0 ? <Empty title="No sales yet today.">They show here as soon as a till rings them up.</Empty> : (
-            <ul className="q-rows">{now.slice(0, 4).map((s) => <Row key={s.id} a={saleTitle(s)} b={`${clock(s.created_at)}, ${first(names.get(s.cashier_id) ?? "Staff")}, ${shortStore(storeName(s.store_id))}${s.status === "refunded" ? ", refunded" : ""}`} v={<span className={s.status === "refunded" ? "q-cut" : ""}>{formatPrice(s.total)}</span>} to={`/admin/sales?sale=${s.id}`} />)}</ul>
+            <ul className="q-rows q-last">{now.slice(0, 4).map((s) => <Row key={s.id} icon={payIcon(s.payments)} a={saleTitle(s)} b={`${clock(s.created_at)}, ${first(names.get(s.cashier_id) ?? "Staff")}, ${shortStore(storeName(s.store_id))}${s.status === "refunded" ? ", refunded" : ""}`} v={<span className={s.status === "refunded" ? "q-cut" : ""}>{formatPrice(s.total)}</span>} to={`/admin/sales?sale=${s.id}`} />)}</ul>
           )}
         </Box>
 

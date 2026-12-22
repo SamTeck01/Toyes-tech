@@ -3,7 +3,7 @@ import { Helmet } from "react-helmet-async";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useHQ } from "@/hq/HQContext";
 import { fetchSales, fetchStaffNames, fetchStock, takings, ymd, type SaleRow, type StockRow } from "@/hq/data";
-import { Download } from "@/components/icons";
+import { Calendar, Cash, CreditCard, Download, MapPin, Package, Receipt, RotateCcw, Smartphone, Star, Tag, TrendingDown, TrendingUp, Users } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { groupOf } from "@/lib/groups";
 import { Top, Box, Row, KV, Pick, Panel, Seg, Field, Bars, Lines, Blocks, Failed, Empty, dayMonth, lenCls, plural, shortStore, type Bar } from "@/components/hq/ui";
@@ -247,10 +247,10 @@ const Reports = () => {
             <p className={`q-big rep ${lenCls(revenue)}`}>{formatPrice(revenue)}</p>
             <p className="q-k">{compared}</p>
             <div className="q-stats">
-              <div><small>Sales</small><p className="q-fig">{done.length.toLocaleString("en-NG")}</p></div>
-              <div><small>Average sale</small><p className="q-fig">{formatPrice(Math.round(avg))}</p></div>
-              <div><small>Items sold</small><p className="q-fig">{items.toLocaleString("en-NG")}</p></div>
-              <div><small>Refunds</small><p className="q-fig">{refunded.length ? formatPrice(sum(refunded, (s) => s.total)) : "None"}</p></div>
+              <div><small><Receipt />Sales</small><p className="q-fig">{done.length.toLocaleString("en-NG")}</p></div>
+              <div><small><TrendingUp />Average sale</small><p className="q-fig">{formatPrice(Math.round(avg))}</p></div>
+              <div><small><Package />Items sold</small><p className="q-fig">{items.toLocaleString("en-NG")}</p></div>
+              <div><small><RotateCcw />Refunds</small><p className="q-fig">{refunded.length ? formatPrice(sum(refunded, (s) => s.total)) : "None"}</p></div>
               {discounts > 0 && <div><small>Discounts given</small><p className="q-fig">{formatPrice(discounts)}</p></div>}
             </div>
           </Box>
@@ -258,24 +258,24 @@ const Reports = () => {
             <div className="q-wk"><p>Taken each {single ? "hour" : "day"}</p><p className="q-k text-right" aria-live="polite">{tapped ? <>{tapped.long}, <span className="text-[#111114]">{formatPrice(tapped.value)}</span></> : `Tap ${single ? "an hour" : "a day"} for the full amount`}</p></div>
             <Bars bars={trend} picked={picked} onPick={setPicked} />
           </Box>
-          <Box s={8} m={12} o={3} className="pad" title="What sells" action={groups.length > 4 && <button className="q-lk" aria-expanded={allGroups} onClick={() => setAllGroups(!allGroups)}>{allGroups ? "Show less" : `See all ${groups.length}`}</button>}>
+          <Box s={8} m={12} o={3} className="pad" icon={Tag} fold={groups[0]?.label ?? true} title="What sells" action={groups.length > 4 && <button className="q-lk" aria-expanded={allGroups} onClick={() => setAllGroups(!allGroups)}>{allGroups ? "Show less" : `See all ${groups.length}`}</button>}>
             {groups.length ? <Lines rows={allGroups ? groups : groups.slice(0, 4)} /> : <Empty title="No sales in this period." />}
           </Box>
-          <Box s={8} m={12} o={4} title="Best products" action={<button className="q-lk" onClick={() => setAllProducts(true)}>See all</button>}>
+          <Box s={8} m={12} o={4} icon={Star} fold title="Best products" action={<button className="q-lk" onClick={() => setAllProducts(true)}>See all</button>}>
             {productStats.length ? <ul className="q-rows">{[...productStats].sort((a, b) => b.revenue - a.revenue).slice(0, 4).map((p) => <Row key={p.key} a={p.name} b={`${p.qty.toLocaleString("en-NG")} sold`} v={formatPrice(p.revenue)} />)}</ul> : <Empty title="No sales in this period." />}
           </Box>
           <div className="q-col" style={{ "--s": 8, "--m": 24, "--o": 5 } as React.CSSProperties}>
-            {isOwner && !storeId && stores.length > 1 && <Box title="Stores" className="pad"><Lines rows={byStore} /></Box>}
-            <Box title="How they paid" className="pad"><KV k="Cash, after change">{formatPrice(pay.cash)}</KV><KV k="Transfer">{formatPrice(pay.transfer)}</KV><KV k="Card">{formatPrice(pay.card)}</KV></Box>
+            {isOwner && !storeId && stores.length > 1 && <Box title="Stores" icon={MapPin} fold={byStore[0]?.label ?? true} className="pad"><Lines rows={byStore} /></Box>}
+            <Box title="How they paid" icon={Cash} fold className="pad"><KV icon={Cash} k="Cash, after change">{formatPrice(pay.cash)}</KV><KV icon={Smartphone} k="Transfer">{formatPrice(pay.transfer)}</KV><KV icon={CreditCard} k="Card">{formatPrice(pay.card)}</KV></Box>
           </div>
-          <Box s={16} m={24} o={6} title="Sellers">
+          <Box s={16} m={24} o={6} icon={Users} fold={staff[0] ? names.get(staff[0].id) ?? true : true} title="Sellers">
             {staff.length ? <ul className="q-rows">{staff.map((s) => <Row key={s.id} a={names.get(s.id) ?? "Staff"} b={[plural(s.sales, "sale"), `average ${formatPrice(Math.round(s.revenue / Math.max(1, s.sales)))}`, s.discounts > 0 && `${formatPrice(s.discounts)} discount`, s.refunds > 0 && plural(s.refunds, "refund")].filter(Boolean).join(", ")} v={formatPrice(s.revenue)} to={`/admin/staff/${s.id}`} />)}</ul> : <Empty title="No sales in this period." />}
           </Box>
           <Box s={8} m={24} o={7} className="A">
             <p className="q-k">Stock on the shelf</p>
-            {stock === null ? <Blocks rows={2} /> : <><p className={`q-mid ${lenCls(stockValue)}`}>{formatPrice(stockValue)}</p><p className="q-k">At selling price</p><div className="mt-auto pt-6"><ul className="q-rows border-t border-[#ECEAE6]"><Row a="Not selling" b="In stock, none sold" v={plural(slow.length, "product")} onClick={() => { setProdView("slow"); setAllProducts(true); }} /></ul></div></>}
+            {stock === null ? <Blocks rows={2} /> : <><p className={`q-mid ${lenCls(stockValue)}`}>{formatPrice(stockValue)}</p><p className="q-k">At selling price</p><div className="mt-auto pt-6"><ul className="q-rows border-t border-[#ECEAE6]"><Row icon={TrendingDown} tone="low" a="Not selling" b="In stock, none sold" v={plural(slow.length, "product")} onClick={() => { setProdView("slow"); setAllProducts(true); }} /></ul></div></>}
           </Box>
-          <Box s={24} m={24} o={8} title="Day by day" action={<button className="q-lk" onClick={exportDaily} disabled={!daily.length}>Download</button>}>
+          <Box s={24} m={24} o={8} id="days" icon={Calendar} fold={plural(daily.length, "day")} title="Day by day" action={<button className="q-lk" onClick={exportDaily} disabled={!daily.length}>Download</button>}>
             {daily.length === 0 ? <Empty title="No sales in this period." /> : (
               <>
                 <table className="q-tb q-pick q-lap">

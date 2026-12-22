@@ -1,3 +1,4 @@
+import { Edit3 } from "@/components/icons";
 import { useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Helmet } from "react-helmet-async";
@@ -40,7 +41,7 @@ const Stores = () => {
           <div key={s.id} className="rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(16,16,20,0.04)] p-5">
             <div className="flex items-start justify-between gap-2">
               <div><p className="text-lg font-extrabold">{s.name}</p><p className="text-xs text-ink/70">Code {s.code}{!s.active && " · closed"}</p></div>
-              <button onClick={() => setEditing(s)} className="rounded-lg px-3 py-1.5 text-xs font-bold hover:bg-stone-100">Edit</button>
+              <button onClick={() => setEditing(s)} className="q-btn"><Edit3 />Edit</button>
             </div>
             {s.address && <p className="mt-2 text-sm text-ink/70">{s.address}</p>}
             {s.phone && <p className="text-sm text-ink/70">{s.phone}</p>}

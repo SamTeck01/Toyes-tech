@@ -59,6 +59,7 @@ import {
   MoreVerticalIcon,
   NewTwitterIcon,
   PackageIcon,
+  PackageRemoveIcon,
   PackageOpenIcon,
   PlusSignIcon,
   Search01Icon,
@@ -153,6 +154,7 @@ export const Monitor = make(ComputerIcon, "Monitor");
 export const MoreHorizontal = make(MoreHorizontalIcon, "MoreHorizontal");
 export const MoreVertical = make(MoreVerticalIcon, "MoreVertical");
 export const Package = make(PackageIcon, "Package");
+export const PackageX = make(PackageRemoveIcon, "PackageX");
 export const PanelLeft = make(SidebarLeftIcon, "PanelLeft");
 export const Phone = make(CallIcon, "Phone");
 export const Plus = make(PlusSignIcon, "Plus");

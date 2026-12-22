@@ -4,13 +4,13 @@ import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
 import { useHQ, rpc } from "@/hq/HQContext";
 import { fetchCosts, fetchStock, type StockRow } from "@/hq/data";
-import { Package, Plus } from "@/components/icons";
+import { AlertTriangle, Edit3, Image, Package, Plus, Truck } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { groupOf, groupsIn } from "@/lib/groups";
 import { Top, Box, Row, Pick, Panel, Seg, Field, Money, Note, Status, StockStatus, Blocks, Failed, Empty, Ic, plural, shortStore } from "@/components/hq/ui";
 
 type Mode = "prices" | "receive" | "count" | "move" | "low";
-const PAGE = 100;
+const PAGE = 30;
 
 /** One product at one store: its prices, and everything that changes how many there are. */
 const ProductPanel = ({ row, cost, storeName, onClose, onSaved }: { row: StockRow; cost: number | null; storeName: string; onClose: () => void; onSaved: () => void }) => {
@@ -85,11 +85,11 @@ const ProductPanel = ({ row, cost, storeName, onClose, onSaved }: { row: StockRo
             <button className="q-btn go w" disabled={busy || !!wrong}>{busy ? "Saving" : "Save prices"}</button>
           </form>
           <ul className="q-rows mt-4 border-t border-[#ECEAE6]">
-            <Row a="Stock came in" onClick={() => setMode("receive")} />
-            <Row a="Count the shelf" b="Fix the number if it's wrong" onClick={() => setMode("count")} />
-            {isOwner && stores.length > 1 && <Row a="Move to another store" onClick={() => setMode("move")} />}
-            <Row a="Low stock warning" v={`${row.low} or fewer`} onClick={() => setMode("low")} />
-            {allPrices && <Row a="Photo and details" to={`/admin/products?edit=${encodeURIComponent(row.id)}&store=${row.at}`} />}
+            <Row icon={Package} a="Stock came in" onClick={() => setMode("receive")} />
+            <Row icon={Edit3} a="Count the shelf" b="Fix the number if it's wrong" onClick={() => setMode("count")} />
+            {isOwner && stores.length > 1 && <Row icon={Truck} a="Move to another store" onClick={() => setMode("move")} />}
+            <Row icon={AlertTriangle} a="Low stock warning" v={`${row.low} or fewer`} onClick={() => setMode("low")} />
+            {allPrices && <Row icon={Image} a="Photo and details" to={`/admin/products?edit=${encodeURIComponent(row.id)}&store=${row.at}`} />}
           </ul>
         </>
       )}

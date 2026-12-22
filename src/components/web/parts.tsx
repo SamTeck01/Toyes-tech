@@ -1,22 +1,22 @@
 import { Link } from "react-router-dom";
 import type { Product } from "@/data/products";
 import { formatPrice } from "@/lib/format";
-import { Check, ChevronDown, ChevronRight, Heart, Menu, Minus, Package, Plus, Search, Share2, ShieldCheck, ShoppingBag, Star, Truck, User, Whatsapp, X } from "@/components/icons";
+import { Check, ChevronDown, ChevronRight, Gamepad2, Headphones, Heart, Info, Lock, Mail, MapPin, Menu, Minus, Monitor, Package, Phone, Plus, Receipt, Search, Share2, ShieldCheck, ShoppingBag, Smartphone, Star, Trash2, Truck, User, Watch, Whatsapp, X, Zap } from "@/components/icons";
 import { DELIVERY_ZONES, FREE_DELIVERY_THRESHOLD } from "@/config/store";
 
-const ICONS = { find: Search, bag: ShoppingBag, menu: Menu, x: X, right: ChevronRight, down: ChevronDown, plus: Plus, minus: Minus, truck: Truck, shield: ShieldCheck, box: Package, chat: Whatsapp, tick: Check, user: User, heart: Heart, share: Share2, star: Star };
+const ICONS = { zap: Zap, pin: MapPin, help: Info, lock: Lock, doc: Receipt, trash: Trash2, phone: Smartphone, laptop: Monitor, audio: Headphones, watch: Watch, game: Gamepad2, call: Phone, mail: Mail, find: Search, bag: ShoppingBag, menu: Menu, x: X, right: ChevronRight, down: ChevronDown, plus: Plus, minus: Minus, truck: Truck, shield: ShieldCheck, box: Package, chat: Whatsapp, tick: Check, user: User, heart: Heart, share: Share2, star: Star };
 
 export const Ic = ({ n, className = "" }: { n: keyof typeof ICONS; className?: string }) => { const I = ICONS[n]; return <I aria-hidden="true" className={`s-ic ${className}`} />; };
 
 /** The six departments in the header, and where each one lives in the shop. */
 export const CATS = [
-  { label: "Phones", category: "Phones", type: "", image: "/images/iphone-pro.jpg" },
-  { label: "Laptops", category: "Laptops", type: "", image: "/images/products/l6.jpg" },
-  { label: "Audio", category: "Gadgets", type: "Audio", image: "/images/headphones-black.jpg" },
-  { label: "Watches", category: "Gadgets", type: "Smartwatches", image: "/images/fitness-band.jpg" },
-  { label: "Gaming", category: "Gadgets", type: "Gaming", image: "/images/game-controller.jpg" },
-  { label: "Chargers", category: "Gadgets", type: "Power & Charging", image: "/images/wireless-charger.jpg" },
-];
+  { icon: "phone", label: "Phones", category: "Phones", type: "", image: "/images/iphone-pro.jpg" },
+  { icon: "laptop", label: "Laptops", category: "Laptops", type: "", image: "/images/products/l6.jpg" },
+  { icon: "audio", label: "Audio", category: "Gadgets", type: "Audio", image: "/images/headphones-black.jpg" },
+  { icon: "watch", label: "Watches", category: "Gadgets", type: "Smartwatches", image: "/images/fitness-band.jpg" },
+  { icon: "game", label: "Gaming", category: "Gadgets", type: "Gaming", image: "/images/game-controller.jpg" },
+  { icon: "zap", label: "Chargers", category: "Gadgets", type: "Power & Charging", image: "/images/wireless-charger.jpg" },
+] as const;
 export const catLink = (c: (typeof CATS)[number]) =>
   `/shop?category=${c.category}${c.type ? `&type=${encodeURIComponent(c.type)}` : ""}`;
 export const catOf = (p: Product) => CATS.find((c) => c.category === p.category && (!c.type || c.type === p.subcategory));

@@ -3,11 +3,11 @@ import { useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { useHQ } from "@/hq/HQContext";
 import { supabase } from "@/lib/supabase";
-import { Edit3 } from "@/components/icons";
+import { Clock, Edit3, Package, Receipt, TrendingUp, UserCard } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { saleItems, paidBy, ymd } from "@/hq/data";
 import StaffForm, { canEditStaff, type StaffPerson } from "@/components/hq/StaffForm";
-import { Top, Box, Row, KV, Pick, Note, Blocks, Failed, Empty, clock, dayMonth, lenCls, plural, shortStore } from "@/components/hq/ui";
+import { Top, Box, Row, KV, Pick, Note, Blocks, Failed, Empty, clock, dayMonth, lenCls, plural, shortStore, payIcon } from "@/components/hq/ui";
 
 type Period = "today" | "7d" | "30d" | "all";
 type Line = { name: string; unit_price: number; unit_cost: number | null; quantity: number };
@@ -15,7 +15,7 @@ type Sale = { id: string; receipt_no: string; created_at: string; total: number;
 type Bulk = { id: string; order_no: string; created_at: string; total: number; paid: number; status: string; bulk_order_lines: Line[] };
 
 const PERIODS: { value: Period; label: string }[] = [{ value: "today", label: "Today" }, { value: "7d", label: "7 days" }, { value: "30d", label: "30 days" }, { value: "all", label: "All time" }];
-const PAGE = 50;
+const PAGE = 15;
 
 const startOf = (p: Period) => {
   const d = new Date();
@@ -102,20 +102,20 @@ const StaffProfile = () => {
                 <p className={`q-mid ${lenCls(takings)}`}>{formatPrice(takings)}</p>
                 <p className="q-k">{plural(done.length, "sale")}</p>
                 <div className="pt-6">
-                  {person?.role === "cashier" && person.active && <KV k="Shift">{person.on_shift ? "On shift now" : "Off shift"}</KV>}
-                  <KV k="Profit">{formatPrice(profit)}</KV>
-                  {liveBulk.length > 0 && <><KV k={`Bulk orders, ${liveBulk.length}`}>{formatPrice(liveBulk.reduce((s, o) => s + o.total, 0))}</KV><KV k="Profit on those">{formatPrice(bulkProfit)}</KV><KV k="Still owed on those">{formatPrice(liveBulk.reduce((s, o) => s + o.total - o.paid, 0))}</KV></>}
+                  {person?.role === "cashier" && person.active && <KV icon={Clock} k="Shift">{person.on_shift ? "On shift now" : "Off shift"}</KV>}
+                  <KV icon={TrendingUp} k="Profit">{formatPrice(profit)}</KV>
+                  {liveBulk.length > 0 && <><KV icon={Package} k={`Bulk orders, ${liveBulk.length}`}>{formatPrice(liveBulk.reduce((s, o) => s + o.total, 0))}</KV><KV icon={TrendingUp} k="Profit on those">{formatPrice(bulkProfit)}</KV><KV icon={UserCard} k="Still owed on those">{formatPrice(liveBulk.reduce((s, o) => s + o.total - o.paid, 0))}</KV></>}
                 </div>
                 {noCost && <Note>Some items have no cost price, so they count as no profit. Add it in Stock.</Note>}
               </>
             )}
           </Box>
-          {bulk.length > 0 && <Box title="Bulk orders they took"><ul className="q-rows">{bulk.map((o) => <Row key={o.id} a={o.order_no} b={`${dayMonth(o.created_at)}, ${o.status === "cancelled" ? "cancelled" : o.total > o.paid ? `${formatPrice(o.total - o.paid)} left` : "fully paid"}, profit ${formatPrice(lineProfit(o.bulk_order_lines))}`} v={<span className={o.status === "cancelled" ? "q-cut" : ""}>{formatPrice(o.total)}</span>} to={`/admin/customers?order=${o.id}`} />)}</ul></Box>}
+          {bulk.length > 0 && <Box icon={Package} title="Bulk orders they took"><ul className="q-rows">{bulk.map((o) => <Row key={o.id} icon={Package} a={o.order_no} b={`${dayMonth(o.created_at)}, ${o.status === "cancelled" ? "cancelled" : o.total > o.paid ? `${formatPrice(o.total - o.paid)} left` : "fully paid"}, profit ${formatPrice(lineProfit(o.bulk_order_lines))}`} v={<span className={o.status === "cancelled" ? "q-cut" : ""}>{formatPrice(o.total)}</span>} to={`/admin/customers?order=${o.id}`} />)}</ul></Box>}
         </div>
-        <Box s={15} m={24} title="Recent sales">
+        <Box s={15} m={24} icon={Receipt} title="Recent sales">
           {sales === null ? (failed ? null : <Blocks rows={6} />) : sales.length === 0 ? <Empty title={period === "today" ? "No sales yet today." : "No sales in this period."} /> : (
             <>
-              <ul className="q-rows">{sales.slice(0, limit).map((s) => { const gone = s.status === "refunded"; return <Row key={s.id} a={saleItems(s)} b={`${when(s.created_at)}, ${gone ? "refunded" : `${paidBy(s.payments)}, profit ${formatPrice(lineProfit(s.sale_lines) - s.discount)}`}`} v={<span className={gone ? "q-cut" : ""}>{formatPrice(s.total)}</span>} to={`/admin/sales?day=${ymd(new Date(s.created_at))}&sale=${s.id}`} />; })}</ul>
+              <ul className="q-rows">{sales.slice(0, limit).map((s) => { const gone = s.status === "refunded"; return <Row key={s.id} icon={payIcon(s.payments)} a={saleItems(s)} b={`${when(s.created_at)}, ${gone ? "refunded" : `${paidBy(s.payments)}, profit ${formatPrice(lineProfit(s.sale_lines) - s.discount)}`}`} v={<span className={gone ? "q-cut" : ""}>{formatPrice(s.total)}</span>} to={`/admin/sales?day=${ymd(new Date(s.created_at))}&sale=${s.id}`} />; })}</ul>
               {sales.length > limit && <button className="q-btn q w my-3" onClick={() => setLimit(limit + PAGE)}>Show more</button>}
             </>
           )}

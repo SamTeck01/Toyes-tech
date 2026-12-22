@@ -6,7 +6,7 @@ import { useHQ, rpc } from "@/hq/HQContext";
 import { fetchCosts, fetchStock } from "@/hq/data";
 import { compressImage } from "@/hq/upload";
 import { supabase } from "@/lib/supabase";
-import { Edit3, RotateCcw } from "@/components/icons";
+import { Camera, Edit3, Image, RotateCcw } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { GROUPS, groupOf } from "@/lib/groups";
 import { Top, Box, Pick, Field, Money, Note, KV, Blocks, Empty, dayMonth, lenCls, plural } from "@/components/hq/ui";
@@ -181,8 +181,8 @@ const StockArrived = () => {
                 <p className="q-k">The products and costs fill themselves in. You check them before anything is added.</p>
                 {error && <Note><span role="alert">{error}</span></Note>}
                 <div className="mt-6 flex flex-wrap gap-2">
-                  <label className={`q-btn go min-h-[48px] max-[899px]:w-full ${focusRing}`}>Take a photo{photoInput(true)}</label>
-                  <label className={`q-btn q min-h-[48px] max-[899px]:flex-1 ${focusRing}`}>Choose photos{photoInput(false)}</label>
+                  <label className={`q-btn go min-h-[48px] max-[899px]:w-full ${focusRing}`}><Camera />Take a photo{photoInput(true)}</label>
+                  <label className={`q-btn q min-h-[48px] max-[899px]:flex-1 ${focusRing}`}><Image />Choose photos{photoInput(false)}</label>
                   <button onClick={() => void typeIn()} className="q-btn q min-h-[48px] max-[899px]:flex-1"><Edit3 />Type it in</button>
                 </div>
               </>

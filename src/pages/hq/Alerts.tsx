@@ -25,7 +25,7 @@ const Alerts = () => {
   const load = async () => {
     const [{ data: row }, { data: notes }] = await Promise.all([
       supabase!.from("app_settings").select("value").eq("key", "email").maybeSingle(),
-      supabase!.from("notifications").select("*").order("created_at", { ascending: false }).limit(40),
+      supabase!.from("notifications").select("*").order("created_at", { ascending: false }).limit(15),
     ]);
     if (row?.value) {
       const v = { ...s, ...(row.value as Settings) };

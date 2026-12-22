@@ -5,10 +5,10 @@ import { toast } from "sonner";
 import { printReceipt } from "@/lib/printReceipt";
 import { useHQ, rpc } from "@/hq/HQContext";
 import { fetchSales, fetchStaffNames, startOfDay, asReceipt, takings, saleItems, paidBy, ymd, type SaleRow } from "@/hq/data";
-import { Calendar, Download, Printer, RotateCcw } from "@/components/icons";
+import { Calendar, Cash, Clock, CreditCard, Download, MapPin, Printer, RotateCcw, Smartphone, TrendingUp, User } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import PosReceipt from "@/pages/pos/PosReceipt";
-import { Top, Box, Row, KV, Pick, Panel, Field, Blocks, Failed, Empty, Ic, clock, dayMonth, first, lenCls, plural, shortStore } from "@/components/hq/ui";
+import { Top, Box, Row, KV, Pick, Panel, Field, Blocks, Failed, Empty, Ic, clock, dayMonth, first, lenCls, plural, shortStore, payIcon } from "@/components/hq/ui";
 
 const RANGES = { yesterday: ["Yesterday", 1], week: ["Last 7 days", 6], month: ["Last 30 days", 29] } as const;
 type Range = keyof typeof RANGES;
@@ -119,8 +119,8 @@ const HQSales = () => {
         {s.discount > 0 && <KV k="Discount">−{formatPrice(s.discount)}</KV>}
         {s.payments.length > 1 && s.payments.map((p, i) => <KV key={i} k={<span className="capitalize">{p.method}</span>}>{formatPrice(p.amount)}</KV>)}
         {s.change_given > 0 && <KV k="Change given">{formatPrice(s.change_given)}</KV>}
-        <KV k="Sold by">{names.get(s.cashier_id) ?? "Staff"}</KV>
-        <KV k="Store">{shortStore(storeName(s.store_id))}</KV>
+        <KV icon={User} k="Sold by">{names.get(s.cashier_id) ?? "Staff"}</KV>
+        <KV icon={MapPin} k="Store">{shortStore(storeName(s.store_id))}</KV>
         {s.customer_name && <KV k="Customer">{s.customer_name}</KV>}
         {asking === s.id ? (
           <form className="q-note !block" onSubmit={(e) => { e.preventDefault(); void refund(s); }}>
@@ -138,11 +138,11 @@ const HQSales = () => {
 
   const summary = (o: number) => (
     <Box title={many || day !== today ? "This period" : "The day so far"} o={o} className="pad">
-      <KV k="Cash, after change">{formatPrice(pay.cash)}</KV>
-      <KV k="Transfer">{formatPrice(pay.transfer)}</KV>
-      <KV k="Card">{formatPrice(pay.card)}</KV>
+      <KV icon={Cash} k="Cash, after change">{formatPrice(pay.cash)}</KV>
+      <KV icon={Smartphone} k="Transfer">{formatPrice(pay.transfer)}</KV>
+      <KV icon={CreditCard} k="Card">{formatPrice(pay.card)}</KV>
       {discounts > 0 && <KV k="Discounts given">{formatPrice(discounts)}</KV>}
-      <KV k="Refunds">{refunds.length ? `${refunds.length}, ${formatPrice(total(refunds))}` : "None"}</KV>
+      <KV icon={RotateCcw} k="Refunds">{refunds.length ? `${refunds.length}, ${formatPrice(total(refunds))}` : "None"}</KV>
       {unlisted.length > 0 && <details className="border-t border-[#ECEAE6]"><summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3"><span className="q-k">Sold but not in your products</span><span>{plural(unlisted.length, "item")}</span></summary>
         {unlisted.slice(0, 30).map((u) => <KV key={u.key} item k={<>{u.quantity > 1 && `${u.quantity} × `}{u.name || "Unlisted item"}<small>{shortStore(storeName(u.sale.store_id))}, {when(u.sale)}</small></>}>{formatPrice(u.unit_price * u.quantity)}</KV>)}</details>}
       <button className="q-btn q w mt-3" onClick={exportCsv} disabled={!all.length}><Download />Download for Excel</button>
@@ -184,7 +184,7 @@ const HQSales = () => {
                     </tr>
                   ))}</tbody>
                 </table>
-                <ul className="q-rows q-ph">{list.slice(0, limit).map((s) => <Row key={s.id} a={saleItems(s)} b={`${when(s)}, ${first(names.get(s.cashier_id) ?? "Staff")}, ${shortStore(storeName(s.store_id))}, ${s.status === "refunded" ? "refunded" : paidBy(s.payments)}`} v={<span className={s.status === "refunded" ? "q-cut" : ""}>{formatPrice(s.total)}</span>} onClick={() => pick(s.id, true)} />)}</ul>
+                <ul className="q-rows q-ph">{list.slice(0, limit).map((s) => <Row key={s.id} icon={payIcon(s.payments)} a={saleItems(s)} b={`${when(s)}, ${first(names.get(s.cashier_id) ?? "Staff")}, ${shortStore(storeName(s.store_id))}, ${s.status === "refunded" ? "refunded" : paidBy(s.payments)}`} v={<span className={s.status === "refunded" ? "q-cut" : ""}>{formatPrice(s.total)}</span>} onClick={() => pick(s.id, true)} />)}</ul>
                 {list.length > limit && <button className="q-btn q w mt-3" onClick={() => setLimit(limit + PAGE)}>Show more, {list.length - limit} left</button>}
               </>
             )}
@@ -201,9 +201,9 @@ const HQSales = () => {
         </div>
         {!many && <div className="q-acts !mt-2"><button className="q-btn q" onClick={() => choose({ day: shiftDay(day, -1) })}>Day before</button><button className="q-btn q" disabled={day >= today} onClick={() => { const n = shiftDay(day, 1); choose(n === today ? {} : { day: n }); }}>Day after</button></div>}
         <ul className="q-rows mt-4">
-          <Row a="Today" onClick={() => choose({})} />
-          {(Object.keys(RANGES) as Range[]).map((r) => <Row key={r} a={RANGES[r][0]} onClick={() => choose(r === "yesterday" ? { day: shiftDay(today, -1) } : { range: r })} />)}
-          <Row a="Day by day" b="Each day's total, side by side" to="/admin/reports/days" />
+          <Row icon={Clock} a="Today" onClick={() => choose({})} />
+          {(Object.keys(RANGES) as Range[]).map((r) => <Row key={r} icon={Calendar} a={RANGES[r][0]} onClick={() => choose(r === "yesterday" ? { day: shiftDay(today, -1) } : { range: r })} />)}
+          <Row icon={TrendingUp} a="Day by day" b="Each day's total, side by side" to="/admin/reports#days" />
         </ul>
       </Panel>
     </>

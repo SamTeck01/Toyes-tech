@@ -233,7 +233,7 @@ const Products = () => {
             const qty = view === SHARED ? undefined : stock.get(p.id) ?? 0;
             return (
               <button key={p.id} onClick={() => openEdit(p)} className={cn("group flex flex-col overflow-hidden rounded-2xl border border-line bg-white text-left shadow-[0_1px_2px_rgba(16,16,20,0.04)] transition hover:-translate-y-0.5 hover:shadow-md", !p.active && "opacity-50")}>
-                <div className="relative aspect-square shrink-0 overflow-hidden bg-stone-100">
+                <div className="relative aspect-[2/1] shrink-0 sm:aspect-square overflow-hidden bg-stone-100">
                   {realPhoto(p.image) ? <img src={realPhoto(p.image)!} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" /> : (
                     <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-ink/70"><ImageIcon className="h-7 w-7" /><span className="text-xs font-medium">No photo</span></span>
                   )}
@@ -242,7 +242,7 @@ const Products = () => {
                 </div>
                 <div className="flex flex-1 flex-col p-3">
                   <p className="line-clamp-2 text-sm font-semibold leading-snug">{p.name}</p>
-                  <div className="mt-auto flex items-end justify-between gap-2 pt-2">
+                  <div className="mt-auto flex flex-wrap items-end justify-between gap-x-2 pt-2">
                     <span className="font-bold tabular-nums">{formatPrice(p.base_price)}</span>
                     {qty !== undefined && <Pill tone={qty <= 0 ? "bad" : qty <= 2 ? "warn" : "good"}>{qty <= 0 ? "Out of stock" : `${qty} left`}</Pill>}
                   </div>
