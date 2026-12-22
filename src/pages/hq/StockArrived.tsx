@@ -7,9 +7,10 @@ import { fetchCosts, fetchStock } from "@/hq/data";
 import { readPhotos } from "@/hq/readPhoto";
 import { readReceipt, type Paper } from "@/lib/receiptText";
 import { supabase } from "@/lib/supabase";
-import { Camera, Edit3, Image, Plus, Receipt, RotateCcw } from "@/components/icons";
+import { Box as BoxIcon, Camera, Edit3, Image, Plus, Receipt, RotateCcw } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { GROUPS, groupOf } from "@/lib/groups";
+import { PickProduct } from "@/components/hq/PickProduct";
 import { SnapCamera } from "@/components/hq/SnapCamera";
 import { Top, Box, Pick, Field, Money, Note, KV, Blocks, Empty, dayMonth, lenCls, plural } from "@/components/hq/ui";
 
@@ -17,7 +18,7 @@ const MAX_PHOTOS = 4;
 const DRAFT = "toyes-hq-arrived";
 
 interface Known { id: string; name: string; price: number; last: number; cost: number; qty: number }
-interface Line { key: string; productId: string | null; name: string; text: string; category: string; qty: number; cost: number; price: number; last: number; unsure: boolean }
+interface Line { key: string; productId: string | null; name: string; text: string; category: string; qty: number; cost: number; price: number; last: number; unsure: boolean; guess?: boolean; read?: string; paid?: number }
 interface Draft { id: string; storeId: string; lines: Line[]; supplier: string; receiptNo: string; printed: number }
 
 const blank = (): Line => ({ key: crypto.randomUUID(), productId: null, name: "", text: "", category: "Gadgets", qty: 0, cost: 0, price: 0, last: 0, unsure: false });
@@ -40,6 +41,7 @@ const StockArrived = () => {
   const [d, setD] = useState<Draft>(() => readDraft() ?? fresh(""));
   const [known, setKnown] = useState<Known[] | null>(null);
   const [reading, setReading] = useState<number | null>(null);
+  const [picking, setPicking] = useState("");
   const [camera, setCamera] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
@@ -87,7 +89,7 @@ const StockArrived = () => {
       ...fresh(store.id), supplier: got.supplier, receiptNo: got.receiptNo, printed: got.total,
       lines: got.lines.map((l) => {
         const k = l.productId ? map.get(l.productId) : undefined;
-        return { ...blank(), productId: k?.id ?? null, name: l.name, text: l.text, category: "", qty: l.qty, cost: l.cost, price: k?.price ?? 0, last: k?.last ?? 0, unsure: l.unsure };
+        return { ...blank(), productId: k?.id ?? null, name: l.name, text: l.text, category: "", qty: l.qty, cost: l.cost, price: k?.price ?? 0, last: k?.last ?? 0, unsure: l.unsure, guess: l.guess, read: l.read, paid: l.cost };
       }),
     });
     setPasting(false); setPasted("");
@@ -113,18 +115,26 @@ const StockArrived = () => {
   };
 
   const edit = (key: string, patch: Partial<Line>) => setD((x) => ({ ...x, lines: x.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }));
-  const pick = (l: Line, k: Known) => { edit(l.key, { productId: k.id, name: k.name, price: k.price, last: k.last, cost: l.cost || k.cost, unsure: false }); setFocus(""); };
+  /** The cost to keep when the product changes: not one that was only filled in from the last product picked. */
+  const ownCost = (l: Line) => { const was = l.productId ? byId.get(l.productId) : undefined; return was && l.cost === was.cost && l.cost !== l.paid ? 0 : l.cost; };
+  const pick = (l: Line, k: Known) => {
+    if (k.id === l.productId) edit(l.key, { guess: false });
+    else edit(l.key, { productId: k.id, name: k.name, read: l.read ?? l.name, price: k.price, last: k.last, cost: ownCost(l) || k.cost, guess: false });
+    setFocus(""); setPicking("");
+  };
+  const makeNew = (l: Line) => { if (l.productId) edit(l.key, { productId: null, name: l.read || l.name, price: 0, last: 0, cost: ownCost(l), guess: false }); setPicking(""); };
   const suggestions = (l: Line) => {
     const words = norm(l.name).split(" ").filter(Boolean);
     return words.length ? (known ?? []).filter((k) => { const n = norm(k.name); return words.every((w) => n.includes(w)); }).slice(0, 5) : [];
   };
   const startAgain = () => { setD(fresh("")); setError(""); };
 
+  const changing = d.lines.find((l) => l.key === picking);
   const items = d.lines.reduce((t, l) => t + l.qty, 0);
   const cost = d.lines.reduce((t, l) => t + l.qty * l.cost, 0);
   const gaps = d.lines.reduce((t, l) => t + missing(l), 0);
   const wrong = d.lines.filter(tooHigh).length;
-  const doubts = d.lines.filter((l) => l.unsure).length;
+  const doubts = d.lines.filter((l) => l.unsure || l.guess).length;
   const diff = cost - d.printed;
 
   const save = async () => {
@@ -159,7 +169,8 @@ const StockArrived = () => {
 
   const note = (l: Line, k?: Known) => {
     if (tooHigh(l)) return <Note>The last price is higher than the selling price.</Note>;
-    if (l.unsure) return <Note>Not sure about this one. Check it against the paper. <button type="button" data-doubt className="font-medium underline" onClick={() => edit(l.key, { unsure: false })}>It's right</button></Note>;
+    if (l.guess) return <Note>Is {l.name} the right product?<span className="mt-2 flex gap-2"><button type="button" data-doubt className="q-btn" onClick={() => edit(l.key, { guess: false })}>Yes</button><button type="button" className="q-btn" onClick={() => setPicking(l.key)}>No, change it</button></span></Note>;
+    if (l.unsure) return <Note>Check how many and the cost against the paper. <button type="button" data-doubt className="font-medium underline" onClick={() => edit(l.key, { unsure: false })}>It's right</button></Note>;
     if (k && k.cost > 0 && l.cost > 0 && (l.cost < k.cost * 0.6 || l.cost > k.cost * 1.6)) return <Note>Cost was {formatPrice(k.cost)} last time. Is {formatPrice(l.cost)} right?</Note>;
     const need = [!l.name.trim() && "a name", !l.qty && "how many came", !l.price && "a selling price", !l.last && "a last price"].filter(Boolean) as string[];
     if (need.length) return <Note>It needs {need.length > 1 ? `${need.slice(0, -1).join(", ")} and ${need[need.length - 1]}` : need[0]}.</Note>;
@@ -212,8 +223,12 @@ const StockArrived = () => {
               const options = focus === l.key && !l.productId ? suggestions(l) : [];
               return (
                 <Box key={l.key}>
-                  <div className="q-wk"><h2 className="min-w-0 break-words">{l.name || "New item"}</h2><span className="q-k whitespace-nowrap">{l.productId ? (k ? `${k.qty} in stock now` : "") : "New product"}</span></div>
-                  {l.text && <p className="q-k break-words">Paper says: {l.text}</p>}
+                  {l.text && <p className="q-k mb-2 break-words">Paper says: {l.text}</p>}
+                  <button type="button" className="q-own" onClick={() => setPicking(l.key)}>
+                    {l.productId ? <BoxIcon /> : <Plus />}
+                    <span className="min-w-0 flex-1"><b>{l.productId ? l.name : "New product"}</b><small>{l.productId ? (k ? `${k.qty} in stock now` : "In your products") : "Already sell it? Pick it"}</small></span>
+                    <span className="q-own-go">{l.productId ? "Change" : "Pick"}</span>
+                  </button>
                   {!l.productId && (
                     <div className="mt-4 grid gap-3 min-[600px]:grid-cols-[1fr_220px]">
                       <div className="relative">
@@ -236,7 +251,6 @@ const StockArrived = () => {
                   </div>
                   {note(l, k)}
                   <div className="-mb-3 mt-1 flex justify-end gap-5">
-                    {l.productId && <button className="q-lk" onClick={() => edit(l.key, { productId: null, name: l.text || l.name, price: 0, last: 0 })}>Not this product</button>}
                     <button className="q-lk" aria-label={`Remove ${l.name || "item"}`} onClick={() => setD((x) => ({ ...x, lines: x.lines.filter((y) => y.key !== l.key) }))}>Remove</button>
                   </div>
                 </Box>
@@ -259,6 +273,7 @@ const StockArrived = () => {
           </Box>
         </div>
       )}
+      {changing && <PickProduct key={changing.key} name={changing.read ?? changing.name} chosen={changing.productId} products={known ?? []} onPick={(k) => pick(changing, k)} onNew={() => makeNew(changing)} onClose={() => setPicking("")} />}
       {camera && <SnapCamera title="Snap the receipt" max={MAX_PHOTOS} done="Read it" onClose={() => setCamera(false)} onDone={(f) => { setCamera(false); void snap(f); }} />}
     </div>
   );

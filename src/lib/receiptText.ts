@@ -4,7 +4,8 @@
  * A guess is always marked `unsure`, so the person checks it before anything is added.
  */
 export interface Paper { text: string; sure: boolean }
-export interface ReadLine { text: string; name: string; productId: string | null; qty: number; cost: number; unsure: boolean }
+/** `read`: the name as the paper has it. `unsure`: the numbers need checking. `guess`: the product match does. */
+export interface ReadLine { text: string; read: string; name: string; productId: string | null; qty: number; cost: number; unsure: boolean; guess: boolean }
 export interface ReadReceipt { supplier: string; receiptNo: string; total: number; lines: ReadLine[] }
 interface Item { id: string; name: string }
 
@@ -46,10 +47,7 @@ const alike = (a: string, b: string) => {
   }
   return 1 - row[b.length] / Math.max(a.length, b.length);
 };
-const compare = (a: string[], b: string[]) => {
-  // Sizes and model numbers must agree exactly: a 32GB flash is not a 64GB flash.
-  const digits = (w: string[]) => w.filter((x) => /\d/.test(x)).sort().join(" ");
-  if (digits(a) !== digits(b)) return 0;
+const overlap = (a: string[], b: string[]) => {
   const left = [...b];
   let hit = 0;
   for (const w of a) {
@@ -58,6 +56,18 @@ const compare = (a: string[], b: string[]) => {
     if (best >= 0.65) { hit += best * (w.length + left[at].length); left.splice(at, 1); }
   }
   return hit / Math.max(1, a.join("").length + b.join("").length);
+};
+
+const compare = (a: string[], b: string[]) => {
+  // Sizes and model numbers must agree exactly: a 32GB flash is not a 64GB flash.
+  const digits = (w: string[]) => w.filter((x) => /\d/.test(x)).sort().join(" ");
+  return digits(a) === digits(b) ? overlap(a, b) : 0;
+};
+
+/** The shop's products most like this name, best first: what to offer when someone picks by hand. */
+export const closest = <T extends { name: string }>(name: string, list: T[], most = 6): T[] => {
+  const a = words(name);
+  return list.map((p) => ({ p, s: overlap(a, words(p.name)) })).filter((x) => x.s >= 0.3).sort((x, y) => y.s - x.s).slice(0, most).map((x) => x.p);
 };
 
 export const matchProduct = (name: string, list: Item[]): { item: Item; score: number; tie: boolean } | null => {
@@ -149,8 +159,8 @@ export const readReceipt = (paper: Paper[], list: Item[], photo: boolean): ReadR
     }
     const m = matchProduct(g.name, list);
     out.lines.push({
-      text: r.raw.replace(/\s+/g, " "), name: m?.item.name ?? g.name, productId: m?.item.id ?? null,
-      qty: g.qty, cost: g.cost, unsure: !r.sure || !g.sure || (!!m && (m.score < 0.9 || m.tie)),
+      text: r.raw.replace(/\s+/g, " "), read: g.name, name: m?.item.name ?? g.name, productId: m?.item.id ?? null,
+      qty: g.qty, cost: g.cost, unsure: !r.sure || !g.sure, guess: !!m && (m.score < 0.9 || m.tie),
     });
   }
   return out;

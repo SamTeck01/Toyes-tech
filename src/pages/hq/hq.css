@@ -307,3 +307,10 @@ body.hq [role=alertdialog] button:hover { filter: brightness(.96); }
 .q-cam button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .q-cam-bar .q-btn.red { background: #E11414; color: #fff; }
 @media (max-width: 380px) { .q-cam-bar { gap: 6px; } .q-cam-bar .q-btn { padding-inline: 9px; gap: 6px; } }
+/* Which product an arrived item goes to */
+.q-own { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--q-soft); text-align: left; }
+.q-own:hover { background: #ECEAE5; }
+.q-own > svg { width: 22px; height: 22px; flex: none; }
+.q-own b { display: block; font-weight: 500; font-size: 16px; overflow-wrap: anywhere; }
+.q-own small { display: block; font-size: 14px; color: #6B6862; }
+.q-own-go { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 10px; background: #fff; font-size: 15px; font-weight: 500; }

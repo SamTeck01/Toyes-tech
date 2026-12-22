@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchProduct, readReceipt } from "@/lib/receiptText";
+import { closest, matchProduct, readReceipt } from "@/lib/receiptText";
 
 const list = ["Type C cord", "iPhone cord", "Fast charger 20W", "Power bank 20000mah", "Power bank 30000mah", "Flash 32GB", "Flash 64GB", "iPhone 13", "Wired earphone", "Phone battery"].map((name) => ({ id: name, name }));
 const read = (text: string, photo = true) => readReceipt(text.trim().split("\n").map((t) => ({ text: t, sure: true })), list, photo);
@@ -23,7 +23,7 @@ Discount 3,500
 TOTAL N970,000`);
     expect(brief(r)).toEqual([["Type C cord", 10, 800], ["Fast charger 20W", 5, 3500], ["Power bank 20000mah", 4, 12000], ["iPhone 13", 2, 450000]]);
     expect(r).toMatchObject({ supplier: "DEMO GADGETS LTD", receiptNo: "INV-0042", total: 970000 });
-    expect(r.lines.every((l) => l.productId && !l.unsure)).toBe(true);
+    expect(r.lines.every((l) => l.productId && !l.unsure && !l.guess)).toBe(true);
   });
   it("takes the quantity from either side", () => {
     expect(brief(read("10 Wired earphone 500 5,000\nPhone battery 2,000 6 12,000"))).toEqual([["Wired earphone", 10, 500], ["Phone battery", 6, 2000]]);
@@ -43,6 +43,14 @@ TOTAL N970,000`);
   });
   it("flags sums that don't agree and prices with no quantity", () => {
     expect(read("Type C cord 10 800 9,000\niPhone cord 1,500").lines.map((l) => l.unsure)).toEqual([true, true]);
+  });
+  it("offers the nearest products to pick from, other sizes included", () => {
+    expect(closest("Flash 128GB", list).map((p) => p.name).slice(0, 2).sort()).toEqual(["Flash 32GB", "Flash 64GB"]);
+    expect(closest("Typ C cabl", list)[0].name).toBe("Type C cord");
+    expect(closest("Ring light", list)).toEqual([]);
+  });
+  it("keeps the paper's own name, and says when the match is a guess", () => {
+    expect(read("6 Powr bnk 20000mah 12,000 72,000").lines[0]).toMatchObject({ read: "Powr bnk 20000mah", name: "Power bank 20000mah", unsure: false, guess: true });
   });
   it("matches misspellings but never a different size", () => {
     expect(matchProduct("Typ C cod", list)?.item.name).toBe("Type C cord");
