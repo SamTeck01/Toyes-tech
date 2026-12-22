@@ -610,7 +610,7 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
           <SheetHeader><SheetTitle>{cashier.full_name}</SheetTitle><SheetDescription>{device.store_name} · POS {device.device_code} · signed in as {me.username}</SheetDescription></SheetHeader>
           <div className="mt-6 space-y-2">
             {[
-              ...(!isCashier ? [{ label: "Sales by day", on: () => { setHistDay(ymd(new Date())); setHistoryOpen(true); } }] : []),
+              { label: isCashier ? "Today's sales" : "Sales by day", on: () => { setHistDay(ymd(new Date())); setHistoryOpen(true); } },
               { label: "Customers (bulk orders)", on: () => setCustomersOpen(true) },
               { label: "Sync now", on: () => { void syncNow(); void checkForUpdate(); } },
               { label: "How to sell (print the sheet)", on: () => { window.open("/how-to-sell.html", "_blank"); } },
@@ -625,24 +625,24 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
       </Sheet>
 
       {/* Today's sales on this till */}
-      <Sheet open={historyOpen && !isCashier} onOpenChange={setHistoryOpen}>
+      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
           <SheetHeader>
             <SheetTitle>{isToday ? "Today on this POS" : new Date(histDay + "T12:00:00").toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" })}</SheetTitle>
-            <SheetDescription>{todaysSales.filter((s) => s.status === "completed").length} sales · {formatPrice(todaysSales.filter((s) => s.status === "completed").reduce((t, s) => t + s.total, 0))}</SheetDescription>
+            <SheetDescription>{todaysSales.filter((s) => s.status === "completed").length} sales{isCashier ? "" : " · "}{isCashier ? "" : formatPrice(todaysSales.filter((s) => s.status === "completed").reduce((t, s) => t + s.total, 0))}</SheetDescription>
           </SheetHeader>
           {/* Pick any day, or step one day back / forward. */}
-          <div className="mt-3 flex items-center gap-2">
+          {!isCashier && <div className="mt-3 flex items-center gap-2">
             <button onClick={() => shiftDay(-1)} aria-label="Day before" className="rounded-lg border border-line px-3 py-2 text-sm font-bold">‹</button>
             <input type="date" value={histDay} max={ymd(new Date())} onChange={(e) => e.target.value && setHistDay(e.target.value)} aria-label="Pick a day" className="flex-1 rounded-lg border border-line px-3 py-2 text-sm font-semibold" />
             <button onClick={() => shiftDay(1)} disabled={isToday} aria-label="Next day" className="rounded-lg border border-line px-3 py-2 text-sm font-bold disabled:opacity-30">›</button>
             {!isToday && <button onClick={() => setHistDay(ymd(new Date()))} className="rounded-lg px-2 py-2 text-xs font-bold text-primary">Today</button>}
-          </div>
+          </div>}
           {(() => {
             const done = todaysSales.filter((s) => s.status === "completed");
             const cash = done.reduce((t, s) => t + s.payments.filter((p) => p.method === "cash").reduce((a, p) => a + p.amount, 0) - s.change_given, 0);
             const other = done.reduce((t, s) => t + s.payments.filter((p) => p.method !== "cash").reduce((a, p) => a + p.amount, 0), 0);
-            return done.length ? (
+            return done.length && !isCashier ? (
               <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
                 <div className="rounded-lg bg-stone-100 px-3 py-2"><p className="text-xs text-ink/70">Cash</p><p className="font-bold tabular-nums">{formatPrice(cash)}</p></div>
                 <div className="rounded-lg bg-stone-100 px-3 py-2"><p className="text-xs text-ink/70">Transfer / card</p><p className="font-bold tabular-nums">{formatPrice(other)}</p></div>
@@ -653,13 +653,13 @@ const PosSell = ({ device, cashier, me }: { device: Device; cashier: LocalStaff;
             {todaysSales.map((s) => (
               <li key={s.id} className="flex items-center justify-between gap-2 py-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-bold">{s.receipt_no} · {formatPrice(s.total)}</p>
-                  <p className="truncate text-xs text-ink/70">{new Date(s.created_at).toLocaleTimeString("en-NG", { timeStyle: "short" })} · {s.cashier_name} · {s.lines.map((l) => l.name).join(", ")}</p>
+                  <p className="text-sm font-bold">{s.receipt_no}{isCashier ? "" : ` · ${formatPrice(s.total)}`}{s.status === "refunded" ? " · refunded" : ""}</p>
+                  <p className="truncate text-xs text-ink/70">{new Date(s.created_at).toLocaleTimeString("en-NG", { timeStyle: "short" })} · {s.cashier_name} · {s.lines.map((l) => (isCashier ? `${l.name} ×${l.quantity}` : l.name)).join(", ")}</p>
                   {s.sync_error && <p className="text-xs text-red-600">{s.sync_error}</p>}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${s.sync === "synced" ? "bg-green-100 text-green-800" : s.sync === "failed" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-900"}`}>{s.sync === "synced" ? "Synced" : s.sync === "failed" ? "Problem" : "Waiting"}</span>
-                  <button onClick={() => { setHistoryOpen(false); setReprint(s); }} className="rounded-lg px-2 py-1 text-xs font-bold hover:bg-stone-100">Receipt</button>
+                  {!isCashier && <button onClick={() => { setHistoryOpen(false); setReprint(s); }} className="rounded-lg px-2 py-1 text-xs font-bold hover:bg-stone-100">Receipt</button>}
                 </div>
               </li>
             ))}
