@@ -4,19 +4,16 @@ import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
 import { useHQ, rpc } from "@/hq/HQContext";
 import { fetchCosts, fetchStock } from "@/hq/data";
-import { compressImage } from "@/hq/upload";
 import { supabase } from "@/lib/supabase";
-import { Camera, Edit3, Image, RotateCcw } from "@/components/icons";
+import { Plus, RotateCcw } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { GROUPS, groupOf } from "@/lib/groups";
 import { Top, Box, Pick, Field, Money, Note, KV, Blocks, Empty, dayMonth, lenCls, plural } from "@/components/hq/ui";
 
-const MAX_PHOTOS = 4;
 const DRAFT = "toyes-hq-arrived";
 
 interface Known { id: string; name: string; price: number; last: number; cost: number; qty: number }
 interface Line { key: string; productId: string | null; name: string; text: string; category: string; qty: number; cost: number; price: number; last: number; unsure: boolean }
-interface ReadResult { supplier: string; receipt_no: string; total: number; lines: { text: string; name: string; qty: number; cost: number; category: string; product_id: string | null; unsure: boolean }[] }
 interface Draft { id: string; storeId: string; lines: Line[]; supplier: string; receiptNo: string; printed: number }
 
 const blank = (): Line => ({ key: crypto.randomUUID(), productId: null, name: "", text: "", category: "Gadgets", qty: 0, cost: 0, price: 0, last: 0, unsure: false });
@@ -29,15 +26,7 @@ const tooHigh = (l: Line) => l.price > 0 && l.last > l.price;
 const readDraft = (): Draft | null => { try { return JSON.parse(sessionStorage.getItem(DRAFT) ?? "null"); } catch { return null; } };
 const keepDraft = (d: Draft) => { try { if (d.lines.length) sessionStorage.setItem(DRAFT, JSON.stringify(d)); else sessionStorage.removeItem(DRAFT); } catch { /* the page still works without it */ } };
 
-const toBase64 = (b: Blob) =>
-  new Promise<string>((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
-    r.onerror = () => reject(new Error("Couldn't read that photo."));
-    r.readAsDataURL(b);
-  });
-
-/** Snap a supplier receipt (or type it in), check each item against the paper, then one tap adds it all to stock. */
+/** Type in what the supplier brought, check it against the paper, then one tap adds it all to stock. */
 const StockArrived = () => {
   const { me, stores, isOwner, storeId: homeStore } = useHQ();
   const navigate = useNavigate();
@@ -46,7 +35,6 @@ const StockArrived = () => {
   // The draft carries one id per receipt: saving twice (double tap, bad network) adds the stock once.
   const [d, setD] = useState<Draft>(() => readDraft() ?? fresh(""));
   const [known, setKnown] = useState<Known[] | null>(null);
-  const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
   const [seen, setSeen] = useState("");
   const [saving, setSaving] = useState(false);
@@ -83,28 +71,6 @@ const StockArrived = () => {
     return () => { live = false; clearTimeout(t); };
   }, [d.receiptNo, review, store]);
 
-  const read = async (files: File[]) => {
-    if (!files.length || !store) return;
-    if (files.length > MAX_PHOTOS) return setError(`Choose up to ${MAX_PHOTOS} photos of one receipt.`);
-    setError(""); setReading(true);
-    try {
-      const [photos, list] = await Promise.all([Promise.all(files.map(async (f) => toBase64(await compressImage(f, 2000, 0.82)))), loadKnown(store.id)]);
-      const { data, error: e } = await supabase!.functions.invoke<ReadResult>("read-receipt", { body: { store_id: store.id, photos } });
-      if (e || !data) {
-        const detail = await (e as { context?: Response } | null)?.context?.json?.().catch(() => null);
-        throw new Error(detail?.error ?? (/failed to (fetch|send)/i.test(e?.message ?? "") ? "Couldn't reach the receipt reader. Check your internet and try again." : "Couldn't read that receipt. Try again."));
-      }
-      const map = new Map(list.map((k) => [k.id, k]));
-      if (!data.lines.length) throw new Error("No products found on that photo. Try again closer, or type it in.");
-      setD({
-        ...fresh(store.id), supplier: data.supplier, receiptNo: data.receipt_no, printed: data.total,
-        lines: data.lines.map((l) => {
-          const k = l.product_id ? map.get(l.product_id) : undefined;
-          return { key: crypto.randomUUID(), productId: k?.id ?? null, name: k?.name ?? l.name, text: l.text, category: l.category, qty: l.qty, cost: l.cost, price: k?.price ?? 0, last: k?.last ?? 0, unsure: l.unsure };
-        }),
-      });
-    } catch (err) { setError((err as Error).message); } finally { setReading(false); }
-  };
   const typeIn = async () => {
     if (!store) return;
     setError("");
@@ -148,12 +114,6 @@ const StockArrived = () => {
     } catch (err) { setError((err as Error).message); } finally { setSaving(false); }
   };
 
-  const photoInput = (camera: boolean) => (
-    <input type="file" accept="image/*" className="sr-only" multiple={!camera} {...(camera ? { capture: "environment" as const } : {})}
-      onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; void read(f); }} />
-  );
-  const focusRing = "cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#E11414]";
-
   const note = (l: Line, k?: Known) => {
     if (tooHigh(l)) return <Note>The last price is higher than the selling price.</Note>;
     if (l.unsure) return <Note>This one was hard to read. Check it against the paper. <button type="button" className="font-medium underline" onClick={() => edit(l.key, { unsure: false })}>It's right</button></Note>;
@@ -174,21 +134,12 @@ const StockArrived = () => {
       </Top>
       {!store ? <div className="q-g"><Box><Empty title="Add a store first." /></Box></div> : !review ? (
         <div className="q-g">
-          <Box s={16} m={24}>
-            {reading ? <div role="status"><h2>Reading the receipt</h2><p className="q-k">Keep this page open. Long receipts take longer.</p><Blocks rows={4} /></div> : (
-              <>
-                <h2>Snap the supplier's receipt</h2>
-                <p className="q-k">The products and costs fill themselves in. You check them before anything is added.</p>
-                {error && <Note><span role="alert">{error}</span></Note>}
-                <div className="mt-6 flex flex-wrap gap-2">
-                  <label className={`q-btn go min-h-[48px] max-[899px]:w-full ${focusRing}`}><Camera />Take a photo{photoInput(true)}</label>
-                  <label className={`q-btn q min-h-[48px] max-[899px]:flex-1 ${focusRing}`}><Image />Choose photos{photoInput(false)}</label>
-                  <button onClick={() => void typeIn()} className="q-btn q min-h-[48px] max-[899px]:flex-1"><Edit3 />Type it in</button>
-                </div>
-              </>
-            )}
+          <Box>
+            <h2>Add what the supplier brought</h2>
+            <p className="q-k">Type a name. If you already sell it, pick it from the list and its prices fill in. Then type how many came.</p>
+            {error && <Note><span role="alert">{error}</span></Note>}
+            <button onClick={() => void typeIn()} className="q-btn go mt-5 min-h-[48px] max-[899px]:w-full"><Plus />Start adding</button>
           </Box>
-          <Box s={8} m={24}><h2>For a clear read</h2><p className="q-k mt-1">Lay the receipt flat, in good light, with every line in the picture.</p><p className="q-k mt-3">Long receipt? Choose up to {MAX_PHOTOS} photos of it.</p></Box>
         </div>
       ) : (
         <div className="q-g">
@@ -229,7 +180,7 @@ const StockArrived = () => {
                 </Box>
               );
             })}
-            <button className="q-btn w" onClick={() => setD((x) => ({ ...x, lines: [...x.lines, blank()] }))}>Add another item</button>
+            <button className="q-btn w" onClick={() => setD((x) => ({ ...x, lines: [...x.lines, blank()] }))}><Plus />Add another item</button>
           </div>
           <Box s={8} m={24} className="q-stick">
             <p className="q-k">Total cost</p>
