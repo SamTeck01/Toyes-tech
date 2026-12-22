@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
+import { readFileSync } from "fs";
 import { VitePWA } from "vite-plugin-pwa";
 
 // Every build gets an id. The app compares it with /version.json to know when a newer version is live.
@@ -9,6 +10,19 @@ const versionFile = () => ({
   name: "version-file",
   generateBundle() {
     (this as unknown as { emitFile: (f: object) => void }).emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ v: BUILD_ID }) });
+  },
+});
+
+// The receipt reader's files, served from our own site and downloaded only when someone snaps a receipt.
+const OCR = [
+  ["worker.min.js", "tesseract.js/dist/worker.min.js"],
+  ...["", "-simd", "-relaxedsimd"].map((k) => [`tesseract-core${k}-lstm.wasm.js`, `tesseract.js-core/tesseract-core${k}-lstm.wasm.js`]),
+  ["eng.traineddata.gz", "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz"],
+];
+const ocrFiles = () => ({
+  name: "ocr-files",
+  generateBundle() {
+    for (const [to, from] of OCR) (this as unknown as { emitFile: (f: object) => void }).emitFile({ type: "asset", fileName: `ocr/${to}`, source: readFileSync(path.resolve(__dirname, "node_modules", from)) });
   },
 });
 
@@ -25,6 +39,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     versionFile(),
+    ocrFiles(),
     // Makes the site installable and lets the POS open with no internet: the app's code is stored
     // on the device; product photos are cached as they are seen; database calls are never cached.
     VitePWA({
@@ -47,7 +62,7 @@ export default defineConfig(({ mode }) => ({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
-        globIgnores: ["**/images/**"],
+        globIgnores: ["**/images/**", "ocr/**"],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//, /\.html$/],

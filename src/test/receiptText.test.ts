@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { matchProduct, readReceipt } from "@/lib/receiptText";
+
+const list = ["Type C cord", "iPhone cord", "Fast charger 20W", "Power bank 20000mah", "Power bank 30000mah", "Flash 32GB", "Flash 64GB", "iPhone 13", "Wired earphone", "Phone battery"].map((name) => ({ id: name, name }));
+const read = (text: string, photo = true) => readReceipt(text.trim().split("\n").map((t) => ({ text: t, sure: true })), list, photo);
+const brief = (r: ReturnType<typeof read>) => r.lines.map((l) => [l.name, l.qty, l.cost]);
+
+describe("supplier receipts", () => {
+  it("reads a printed invoice and leaves out everything that isn't goods", () => {
+    const r = read(`
+DEMO GADGETS LTD
+12 Market Road, Shop 14
+Tel: 0803 000 1111
+INVOICE NO: INV-0042
+Date: 21/12/2026
+S/N Description Qty Rate Amount
+1 Type C cord 10 800.00 8,000.00
+2 Fast charger 20W 5 3,500 17,500
+3 Power bank 20000 mah 4 12,000 48,000
+4 iPhone 13 2 450,000 900,000
+Sub Total 973,500
+Discount 3,500
+TOTAL N970,000`);
+    expect(brief(r)).toEqual([["Type C cord", 10, 800], ["Fast charger 20W", 5, 3500], ["Power bank 20000mah", 4, 12000], ["iPhone 13", 2, 450000]]);
+    expect(r).toMatchObject({ supplier: "DEMO GADGETS LTD", receiptNo: "INV-0042", total: 970000 });
+    expect(r.lines.every((l) => l.productId && !l.unsure)).toBe(true);
+  });
+  it("takes the quantity from either side", () => {
+    expect(brief(read("10 Wired earphone 500 5,000\nPhone battery 2,000 6 12,000"))).toEqual([["Wired earphone", 10, 500], ["Phone battery", 6, 2000]]);
+  });
+  it("copes with dirt, smudges and hidden quantities on till paper", () => {
+    const r = read("10 Type C cord 800 8,000 fF\nB® 4 Power bank 20000mah 12,000 48,000\n10 Type c cord 800 g,000\na4 Power pank 20000mah 12,000 48,000\ng Flash 32GB 2,800 16,800");
+    expect(brief(r)).toEqual([["Type C cord", 10, 800], ["Power bank 20000mah", 4, 12000], ["Type C cord", 10, 800], ["Power bank 20000mah", 4, 12000], ["Flash 32GB", 6, 2800]]);
+    expect(r.lines.map((l) => l.unsure)).toEqual([false, false, true, true, true]);
+  });
+  it("shows a line it can't price instead of dropping it", () => {
+    const r = read("5 Fast charger 20W 3,500 17,500\n4 Phone battery ###\nTOTAL 25,500\nCome again 7 days");
+    expect(brief(r)).toEqual([["Fast charger 20W", 5, 3500], ["Phone battery", 4, 0]]);
+    expect(r.lines[1].unsure).toBe(true);
+  });
+  it("reads a pasted list", () => {
+    expect(brief(read("10 type c cord 800\n5pcs flash 32gb @ 2.5k\n- wired earphone x20 ₦500\nflash 64GB 3 4000", false))).toEqual([["Type C cord", 10, 800], ["Flash 32GB", 5, 2500], ["Wired earphone", 20, 500], ["Flash 64GB", 3, 4000]]);
+  });
+  it("flags sums that don't agree and prices with no quantity", () => {
+    expect(read("Type C cord 10 800 9,000\niPhone cord 1,500").lines.map((l) => l.unsure)).toEqual([true, true]);
+  });
+  it("matches misspellings but never a different size", () => {
+    expect(matchProduct("Typ C cod", list)?.item.name).toBe("Type C cord");
+    expect(matchProduct("Flash 128GB", list)).toBeNull();
+    expect(matchProduct("Power bank 10000mah", list)).toBeNull();
+  });
+});

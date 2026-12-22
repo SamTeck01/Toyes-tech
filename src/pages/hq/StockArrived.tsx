@@ -4,12 +4,15 @@ import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
 import { useHQ, rpc } from "@/hq/HQContext";
 import { fetchCosts, fetchStock } from "@/hq/data";
+import { readPhotos } from "@/hq/readPhoto";
+import { readReceipt, type Paper } from "@/lib/receiptText";
 import { supabase } from "@/lib/supabase";
-import { Plus, RotateCcw } from "@/components/icons";
+import { Camera, Edit3, Image, Plus, Receipt, RotateCcw } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { GROUPS, groupOf } from "@/lib/groups";
 import { Top, Box, Pick, Field, Money, Note, KV, Blocks, Empty, dayMonth, lenCls, plural } from "@/components/hq/ui";
 
+const MAX_PHOTOS = 4;
 const DRAFT = "toyes-hq-arrived";
 
 interface Known { id: string; name: string; price: number; last: number; cost: number; qty: number }
@@ -26,7 +29,7 @@ const tooHigh = (l: Line) => l.price > 0 && l.last > l.price;
 const readDraft = (): Draft | null => { try { return JSON.parse(sessionStorage.getItem(DRAFT) ?? "null"); } catch { return null; } };
 const keepDraft = (d: Draft) => { try { if (d.lines.length) sessionStorage.setItem(DRAFT, JSON.stringify(d)); else sessionStorage.removeItem(DRAFT); } catch { /* the page still works without it */ } };
 
-/** Type in what the supplier brought, check it against the paper, then one tap adds it all to stock. */
+/** Snap a printed receipt, paste a list or type it in, check it against the paper, then one tap adds it all to stock. */
 const StockArrived = () => {
   const { me, stores, isOwner, storeId: homeStore } = useHQ();
   const navigate = useNavigate();
@@ -35,6 +38,9 @@ const StockArrived = () => {
   // The draft carries one id per receipt: saving twice (double tap, bad network) adds the stock once.
   const [d, setD] = useState<Draft>(() => readDraft() ?? fresh(""));
   const [known, setKnown] = useState<Known[] | null>(null);
+  const [reading, setReading] = useState<number | null>(null);
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState("");
   const [error, setError] = useState("");
   const [seen, setSeen] = useState("");
   const [saving, setSaving] = useState(false);
@@ -71,6 +77,33 @@ const StockArrived = () => {
     return () => { live = false; clearTimeout(t); };
   }, [d.receiptNo, review, store]);
 
+  const fill = (paper: Paper[], list: Known[], photo: boolean) => {
+    const got = readReceipt(paper, list, photo);
+    if (!store || !got.lines.length) throw new Error(photo ? "Couldn't find any products on that photo. Try again closer and flatter, or type it in." : "Couldn't find any products in that list. Put one product on each line.");
+    const map = new Map(list.map((k) => [k.id, k]));
+    setD({
+      ...fresh(store.id), supplier: got.supplier, receiptNo: got.receiptNo, printed: got.total,
+      lines: got.lines.map((l) => {
+        const k = l.productId ? map.get(l.productId) : undefined;
+        return { ...blank(), productId: k?.id ?? null, name: l.name, text: l.text, category: "", qty: l.qty, cost: l.cost, price: k?.price ?? 0, last: k?.last ?? 0, unsure: l.unsure };
+      }),
+    });
+    setPasting(false); setPasted("");
+  };
+  const snap = async (files: File[]) => {
+    if (!files.length || !store) return;
+    if (files.length > MAX_PHOTOS) return setError(`Choose up to ${MAX_PHOTOS} photos of one receipt.`);
+    setError(""); setReading(0);
+    try {
+      const [paper, list] = await Promise.all([readPhotos(files, setReading), loadKnown(store.id)]);
+      fill(paper, list, true);
+    } catch (err) { setError((err as Error).message); } finally { setReading(null); }
+  };
+  const paste = async () => {
+    if (!store || !pasted.trim()) return;
+    setError("");
+    try { fill(pasted.split(/\r?\n/).map((text) => ({ text, sure: true })), await loadKnown(store.id), false); } catch (err) { setError((err as Error).message); }
+  };
   const typeIn = async () => {
     if (!store) return;
     setError("");
@@ -89,6 +122,7 @@ const StockArrived = () => {
   const cost = d.lines.reduce((t, l) => t + l.qty * l.cost, 0);
   const gaps = d.lines.reduce((t, l) => t + missing(l), 0);
   const wrong = d.lines.filter(tooHigh).length;
+  const doubts = d.lines.filter((l) => l.unsure).length;
   const diff = cost - d.printed;
 
   const save = async () => {
@@ -96,6 +130,11 @@ const StockArrived = () => {
     if (gaps || wrong) {
       const box = page.current?.querySelector<HTMLInputElement>(wrong && !gaps ? "input.q-f.x" : "input.q-f.m");
       box?.focus(); box?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
+    if (doubts) {
+      const b = page.current?.querySelector<HTMLButtonElement>("[data-doubt]");
+      b?.focus(); b?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
     setSaving(true); setError("");
@@ -114,9 +153,15 @@ const StockArrived = () => {
     } catch (err) { setError((err as Error).message); } finally { setSaving(false); }
   };
 
+  const photoInput = (camera: boolean) => (
+    <input type="file" accept="image/*" className="sr-only" multiple={!camera} {...(camera ? { capture: "environment" as const } : {})}
+      onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; void snap(f); }} />
+  );
+  const tap = "min-h-[48px] cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#E11414]";
+
   const note = (l: Line, k?: Known) => {
     if (tooHigh(l)) return <Note>The last price is higher than the selling price.</Note>;
-    if (l.unsure) return <Note>This one was hard to read. Check it against the paper. <button type="button" className="font-medium underline" onClick={() => edit(l.key, { unsure: false })}>It's right</button></Note>;
+    if (l.unsure) return <Note>Not sure about this one. Check it against the paper. <button type="button" data-doubt className="font-medium underline" onClick={() => edit(l.key, { unsure: false })}>It's right</button></Note>;
     if (k && k.cost > 0 && l.cost > 0 && (l.cost < k.cost * 0.6 || l.cost > k.cost * 1.6)) return <Note>Cost was {formatPrice(k.cost)} last time. Is {formatPrice(l.cost)} right?</Note>;
     const need = [!l.name.trim() && "a name", !l.qty && "how many came", !l.price && "a selling price", !l.last && "a last price"].filter(Boolean) as string[];
     if (need.length) return <Note>It needs {need.length > 1 ? `${need.slice(0, -1).join(", ")} and ${need[need.length - 1]}` : need[0]}.</Note>;
@@ -134,12 +179,31 @@ const StockArrived = () => {
       </Top>
       {!store ? <div className="q-g"><Box><Empty title="Add a store first." /></Box></div> : !review ? (
         <div className="q-g">
-          <Box>
-            <h2>Add what the supplier brought</h2>
-            <p className="q-k">Type a name. If you already sell it, pick it from the list and its prices fill in. Then type how many came.</p>
-            {error && <Note><span role="alert">{error}</span></Note>}
-            <button onClick={() => void typeIn()} className="q-btn go mt-5 min-h-[48px] max-[899px]:w-full"><Plus />Start adding</button>
+          <Box s={16} m={24}>
+            {reading !== null ? (
+              <div role="status"><h2>Reading the receipt</h2><p className="q-k">{reading > 0 ? `${Math.round(reading * 100)}% done.` : "Getting ready. The first time takes longer."} Keep this page open.</p><Blocks rows={4} /></div>
+            ) : pasting ? (
+              <>
+                <label className="block"><h2>Paste the list</h2><span className="q-k">One product on each line, with how many and the cost of one. Like: 10 type c cord 800</span>
+                  <textarea autoFocus value={pasted} onChange={(e) => setPasted(e.target.value)} rows={8} className="q-f mt-3 !h-auto w-full py-3" /></label>
+                {error && <Note><span role="alert">{error}</span></Note>}
+                <div className="mt-4 flex gap-2"><button className="q-btn q min-h-[48px]" onClick={() => { setPasting(false); setError(""); }}>Back</button><button className="q-btn go min-h-[48px] flex-1" onClick={() => void paste()} disabled={!pasted.trim()}>Read the list</button></div>
+              </>
+            ) : (
+              <>
+                <h2>Snap the supplier's receipt</h2>
+                <p className="q-k">It fills in the products, how many and the cost. You check them before anything is added.</p>
+                {error && <Note><span role="alert">{error}</span></Note>}
+                <div className="mt-5 grid gap-2 min-[600px]:grid-cols-2">
+                  <label className={`q-btn go ${tap}`}><Camera />Take a photo{photoInput(true)}</label>
+                  <label className={`q-btn q ${tap}`}><Image />Choose photos{photoInput(false)}</label>
+                  <button onClick={() => { setError(""); setPasting(true); }} className={`q-btn q ${tap}`}><Receipt />Paste a list</button>
+                  <button onClick={() => void typeIn()} className={`q-btn q ${tap}`}><Edit3 />Type it in</button>
+                </div>
+              </>
+            )}
           </Box>
+          {reading === null && !pasting && <Box s={8} m={24}><h2>For a clear read</h2><p className="q-k mt-1">Printed receipts only. It can't read handwriting. Lay the paper flat in good light and fill the picture with it.</p><p className="q-k mt-3">Long receipt? Choose up to {MAX_PHOTOS} photos, each showing a different part.</p></Box>}
         </div>
       ) : (
         <div className="q-g">
@@ -167,8 +231,8 @@ const StockArrived = () => {
                     </div>
                   )}
                   <div className="q-fs">
-                    <Money label="How many" placeholder="Type it" max={100_000} value={l.qty} state={!l.qty && "missing"} onChange={(qty) => edit(l.key, { qty })} />
-                    <Money label="Cost each, ₦" placeholder="Type it" value={l.cost} onChange={(c) => edit(l.key, { cost: c })} />
+                    <Money label="How many" placeholder="Type it" max={100_000} value={l.qty} state={!l.qty && "missing"} onChange={(qty) => edit(l.key, { qty, unsure: false })} />
+                    <Money label="Cost each, ₦" placeholder="Type it" value={l.cost} onChange={(c) => edit(l.key, { cost: c, unsure: false })} />
                     <Money label="Selling price, ₦" placeholder="Type it" value={l.price} state={!l.price && "missing"} onChange={(price) => edit(l.key, { price })} />
                     <Money label="Last price, ₦" placeholder="Type it" value={l.last} state={!l.last ? "missing" : tooHigh(l) && "wrong"} onChange={(last) => edit(l.key, { last })} />
                   </div>
@@ -193,7 +257,7 @@ const StockArrived = () => {
             {d.printed > 0 && <Note good={Math.abs(diff) < 1}>{Math.abs(diff) < 1 ? "Matches the paper." : `${formatPrice(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than the paper.`}</Note>}
             {seen && <Note><span role="alert">{seen}</span></Note>}
             {error && <Note><span role="alert">{error}</span></Note>}
-            <button className={`q-btn go w mt-4 ${gaps || wrong ? "off" : ""}`} onClick={() => void save()} disabled={saving}>{saving ? "Adding" : gaps ? `Fill in ${plural(gaps, "missing box", "missing boxes")}` : wrong ? `Fix ${plural(wrong, "last price")}` : `Add ${plural(items, "item")} to stock`}</button>
+            <button className={`q-btn go w mt-4 ${gaps || wrong || doubts ? "off" : ""}`} onClick={() => void save()} disabled={saving}>{saving ? "Adding" : gaps ? `Fill in ${plural(gaps, "missing box", "missing boxes")}` : wrong ? `Fix ${plural(wrong, "last price")}` : doubts ? `Check ${plural(doubts, "item")} first` : `Add ${plural(items, "item")} to stock`}</button>
           </Box>
         </div>
       )}
