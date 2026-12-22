@@ -273,6 +273,39 @@ describe("cashier anti-fraud rules", () => {
     expect(after).toBe(before);
   });
 
+  it("receipt intake: adds known and new products once, all or nothing", async () => {
+    const stock = async (id: string) => Number((await as<{ qty: number }>(CEO, "select qty from public.inventory where store_id = $1 and product_id = $2", [storeA, id]))[0]?.qty ?? 0);
+    const [{ id: own }] = await as<{ id: string }>(MGR_A, "select (public.save_store_product($1)).id", [{ store_id: storeA, name: "Oraimo 20W", price: 9000, cost_price: 5000, last_price: 8000, add_qty: 5 }]);
+    const id = crypto.randomUUID();
+    const receipt = { id, store_id: storeA, supplier: "Alaba Imports", receipt_no: "0042", lines: [
+      { product_id: own, name: "Oraimo 20W", qty: 10, cost_price: 5500, price: 9500 },
+      { product_id: null, name: "Type C cable", category: "Gadgets", qty: 20, cost_price: 800, price: 2000, last_price: 1500 },
+    ] };
+    await expect(as(CASH_A, "select public.receive_stock($1)", [receipt])).rejects.toThrow(/Only a manager/);
+    await expect(as(MGR_A, "select public.receive_stock($1)", [{ ...receipt, store_id: storeB }])).rejects.toThrow(/Only a manager/);
+    // One bad line: nothing at all is saved.
+    await expect(as(MGR_A, "select public.receive_stock($1)", [{ ...receipt, lines: [receipt.lines[0], { name: "Bad", qty: 0 }] }])).rejects.toThrow(/how many of Bad/);
+    await expect(as(MGR_A, "select public.receive_stock($1)", [{ ...receipt, lines: [{ ...receipt.lines[0], price: 7000 }] }])).rejects.toThrow(/Last price of Oraimo 20W/);
+    expect(await stock(own)).toBe(5);
+    await as(MGR_A, "select public.receive_stock($1)", [receipt]);
+    await as(MGR_A, "select public.receive_stock($1)", [receipt]); // double tap
+    expect(await stock(own)).toBe(15);
+    const [p] = await as<Record<string, string>>(MGR_A, "select p.base_price, p.last_price, c.cost_price, i.price from public.products p join public.product_costs c on c.product_id = p.id join public.inventory i on i.product_id = p.id where p.id = $1", [own]);
+    expect([p.base_price, p.last_price, p.cost_price, p.price].map(Number)).toEqual([9500, 8000, 5500, 9500]);
+    const made = await as<{ id: string }>(MGR_A, "select id from public.products where name = 'Type C cable' and store_id = $1", [storeA]);
+    expect(made).toHaveLength(1);
+    expect(await stock(made[0].id)).toBe(20);
+    const [r] = await as<{ total_cost: string }>(MGR_A, "select total_cost from public.stock_receipts where id = $1", [id]);
+    expect(Number(r.total_cost)).toBe(71000);
+    expect(await as(CASH_A, "select * from public.stock_receipts")).toEqual([]);
+    // Shared products: a manager adds stock but can't change the price.
+    const before = await stock("g3");
+    await as(MGR_A, "select public.receive_stock($1)", [{ id: crypto.randomUUID(), store_id: storeA, lines: [{ product_id: "g3", name: "JBL", qty: 2, cost_price: 1, price: 999999 }] }]);
+    expect(await stock("g3")).toBe(before + 2);
+    const [g] = await as<{ base_price: string }>(CEO, "select base_price from public.products where id = 'g3'");
+    expect(Number(g.base_price)).toBe(135000);
+  });
+
   it("no new sales once the shift is closed, but sales made before closing still sync", async () => {
     const before = new Date(Date.now() - 60_000).toISOString();
     await db.exec(`update public.staff set on_shift = false, shift_changed_at = now() where id = '${CASH_A}'`);

@@ -13,6 +13,7 @@ import {
   ArrowUp01Icon,
   ArrowUpRight01Icon,
   CallIcon,
+  Camera01Icon,
   Cancel01Icon,
   CancelCircleIcon,
   ChartIncreaseIcon,
@@ -92,6 +93,7 @@ export const ArrowLeft = make(ArrowLeft02Icon, "ArrowLeft");
 export const ArrowRight = make(ArrowRight02Icon, "ArrowRight");
 export const ArrowUpRight = make(ArrowUpRight01Icon, "ArrowUpRight");
 export const Box = make(PackageOpenIcon, "Box");
+export const Camera = make(Camera01Icon, "Camera");
 export const Check = make(Tick02Icon, "Check");
 export const CheckCircle = make(CheckmarkCircle02Icon, "CheckCircle");
 export const CheckCircle2 = make(CheckmarkCircle02Icon, "CheckCircle2");

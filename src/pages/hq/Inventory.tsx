@@ -8,6 +8,8 @@ import { useHQ, rpc } from "@/hq/HQContext";
 import { supabase } from "@/lib/supabase";
 import { formatPrice } from "@/lib/format";
 import MoneyInput from "@/components/MoneyInput";
+import ReceiptIntake from "@/components/hq/ReceiptIntake";
+import { useSearchParams } from "react-router-dom";
 
 interface Row { id: string; name: string; category: string; base_price: number; barcode: string | null; qty: number; price: number | null; low: number }
 type Action = { kind: "receive" | "count" | "price" | "transfer"; row: Row };
@@ -17,6 +19,7 @@ const input = "w-full rounded-xl border border-line px-4 py-3 outline-none focus
 const Inventory = () => {
   const { me, stores, isOwner } = useHQ();
   const myStores = isOwner ? stores : stores.filter((s) => s.id === me?.store_id);
+  const [params] = useSearchParams();
   const [storeId, setStoreId] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [q, setQ] = useState("");
@@ -99,7 +102,10 @@ const Inventory = () => {
           <h1 className="font-display text-[28px] font-extrabold tracking-tight md:text-[32px]">Inventory</h1>
           <p className="text-sm text-ink/70">Each store has its own stock. Stock value: {formatPrice(value)}</p>
         </div>
-        <Picker ariaLabel="Store" className="w-auto min-w-[200px]" value={storeId} onChange={setStoreId} options={myStores.map((s) => ({ value: s.id, label: s.name }))} />
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <Picker ariaLabel="Store" className="min-w-[180px] flex-1 sm:w-auto" value={storeId} onChange={setStoreId} options={myStores.map((s) => ({ value: s.id, label: s.name }))} />
+          {storeId && <ReceiptIntake key={storeId} storeId={storeId} storeName={myStores.find((s) => s.id === storeId)?.name ?? ""} startOpen={params.get("snap") === "1"} onDone={() => void load()} />}
+        </div>
       </div>
       <div className="space-y-2 md:flex md:gap-2 md:space-y-0">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or barcode" className="w-full md:min-w-[220px] md:flex-1 rounded-full bg-white px-4 py-2.5 text-sm outline-none ring-1 ring-black/10 focus:ring-primary" />

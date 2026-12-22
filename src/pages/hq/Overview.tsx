@@ -129,7 +129,7 @@ const Overview = () => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           { to: "/admin/products?new=1", icon: Tag, title: "Add a product", sub: "Photo, price and stock" },
-          { to: "/admin/inventory", icon: Package, title: "Stock arrived", sub: "Add new deliveries" },
+          { to: "/admin/inventory?snap=1", icon: Package, title: "Stock arrived", sub: "Snap the receipt" },
           { to: "/admin/staff?new=1", icon: Users, title: "Add staff", sub: "Cashier or manager" },
           { to: "/admin/sales", icon: TrendingUp, title: "Today's sales", sub: "Receipts and refunds" },
         ].map((a) => (
