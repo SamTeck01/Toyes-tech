@@ -209,7 +209,7 @@ export const syncNow = (): Promise<void> => {
 };
 
 /** For new sales and shifts. A sync already under way has read its queue, so ask it to go round once more. */
-const sendNow = (): Promise<void> => {
+export const sendNow = (): Promise<void> => {
   if (running) moreToSend = true;
   return syncNow();
 };

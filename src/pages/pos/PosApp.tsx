@@ -8,7 +8,7 @@ import { isCloudConfigured } from "@/lib/supabase";
 import { localDb, type LocalStaff } from "@/pos/localdb";
 import { configureServer, getDevice, startSync } from "@/pos/engine";
 import { supabaseServer } from "@/pos/supabaseServer";
-import { getMe, signIn, listStores, setupTill, setCashier, getCashier, resumeFromSession } from "@/pos/session";
+import { getMe, signIn, listStores, setupTill, setCashier, getCashier, resumeFromSession, followStore } from "@/pos/session";
 import { supabase, takeDeliberateSignOut, markDeliberateSignOut } from "@/lib/supabase";
 import { setMeta } from "@/pos/localdb";
 import PosSell from "./PosSell";
@@ -121,6 +121,12 @@ const PosApp = () => {
   const [resuming, setResuming] = useState(true);
   useEffect(() => {
     if (!supabase) return;
+    let moving = false;
+    const follow = async () => {
+      if (moving) return;
+      moving = true;
+      try { const store = await followStore(); if (store) toast.success(`This POS now sells for ${store}.`); } catch { /* tried again within a minute */ } finally { moving = false; }
+    };
     const sync = async () => {
       const { data } = await supabase!.auth.getSession();
       const uid = data.session?.user.id;
@@ -134,6 +140,7 @@ const PosApp = () => {
         await resumeFromSession();
       }
       setResuming(false);
+      void follow();
     };
     // Cashiers: if the manager closes the shift, this POS signs them out within a minute.
     const shiftCheck = async () => {
@@ -146,7 +153,7 @@ const PosApp = () => {
         toast.error("Your shift has been closed by your manager.");
       }
     };
-    const shiftTimer = setInterval(() => void shiftCheck(), 60_000);
+    const shiftTimer = setInterval(() => { void shiftCheck(); void follow(); }, 60_000);
     void sync();
     const { data: sub } = supabase.auth.onAuthStateChange((event) => { if (event !== "TOKEN_REFRESHED") void sync(); });
     const onFocus = () => void sync();
@@ -169,7 +176,7 @@ const PosApp = () => {
   if (!me) return resuming ? <div className="min-h-[100dvh]" /> : <SignIn />;
   if (!device) return <ChooseStore role={me.role} storeId={me.store_id} />;
   if (!cashier) return <div className="min-h-[100dvh]" />;
-  return <ErrorBoundary where="pos"><PosSell device={device} cashier={cashier} me={me} /></ErrorBoundary>;
+  return <ErrorBoundary where="pos"><PosSell key={device.store_id} device={device} cashier={cashier} me={me} /></ErrorBoundary>;
 };
 
 export default PosApp;

@@ -1,6 +1,6 @@
 import { supabase, signInStaff, markDeliberateSignOut } from "@/lib/supabase";
 import { getMeta, setMeta, localDb, type LocalStaff } from "./localdb";
-import { setDevice, syncNow, getDevice, configureServer } from "./engine";
+import { setDevice, sendNow, syncNow, getDevice, configureServer } from "./engine";
 import { supabaseServer } from "./supabaseServer";
 
 /** The account signed in on this till (owner or store manager). Cached so the till works offline. */
@@ -71,9 +71,34 @@ export const setupTill = async (store: { id: string; code: string; name: string 
   const deviceId = existing?.store_id === store.id ? existing.device_id : crypto.randomUUID();
   const { data, error } = await supabase.rpc("register_device", { p_device_id: deviceId, p_store_id: store.id, p_name: tillName });
   if (error) throw new Error(friendly(error.message));
+  if (existing && existing.store_id !== store.id) {
+    // Another store's products and parked sales must never be sold from here.
+    await localDb.transaction("rw", localDb.products, localDb.inventory, async () => { await localDb.products.clear(); await localDb.inventory.clear(); });
+    await setMeta("held", []);
+  }
   await setDevice({ device_id: deviceId, device_code: data.code, store_id: store.id, store_code: store.code, store_name: store.name });
   await setMeta("receipt_seq", existing?.store_id === store.id ? await getMeta("receipt_seq", 0) : 0);
-  await syncNow();
+  await sendNow(); // a sync already under way may be fetching the old store's products, so go round again
+};
+
+/**
+ * HQ moved this person to another store? Make this till sell for that store too, or the server refuses their sales.
+ * Sales already made go up first, under the store they were made in. The owner sells for any store, so never moves a till.
+ * Gives the new store's name when the till moved.
+ */
+export const followStore = async (): Promise<string | null> => {
+  const [me, device] = await Promise.all([getMe(), getDevice()]);
+  if (!supabase || !me || !device || me.role === "super_admin" || !navigator.onLine) return null;
+  const { data } = await supabase.from("staff").select("store_id").eq("id", me.id).maybeSingle();
+  if (!data?.store_id) return null;
+  if (data.store_id !== me.store_id) await setMeta("me", { ...me, store_id: data.store_id });
+  if (data.store_id === device.store_id) return null;
+  const waiting = () => localDb.outbox.filter((o) => !o.failed).count();
+  if (await waiting()) { await syncNow(); if (await waiting()) return null; }
+  const store = (await listStores()).find((s) => s.id === data.store_id);
+  if (!store) return null;
+  await setupTill(store, "Front counter");
+  return store.name;
 };
 
 /** Sign the till out. Refuses while sales are waiting to sync, so nothing can be lost. */
