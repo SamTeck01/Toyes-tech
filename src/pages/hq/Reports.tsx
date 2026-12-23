@@ -5,8 +5,10 @@ import { useHQ } from "@/hq/HQContext";
 import { fetchSales, fetchStaffNames, fetchStock, takings, ymd, type SaleRow, type StockRow } from "@/hq/data";
 import { Calendar, Cash, CreditCard, Download, MapPin, Package, Receipt, RotateCcw, Smartphone, Star, Tag, TrendingDown, TrendingUp, Users } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
+import DayRange from "@/components/hq/DayRange";
+import { tidyDays } from "@/lib/days";
 import { groupOf } from "@/lib/groups";
-import { Top, Box, Row, KV, Pick, Panel, Seg, Field, Bars, Lines, Blocks, Failed, Empty, dayMonth, lenCls, plural, shortStore, type Bar } from "@/components/hq/ui";
+import { Top, Box, Row, KV, Pick, Panel, Seg, Bars, Lines, Blocks, Failed, Empty, dayMonth, lenCls, plural, shortStore, type Bar } from "@/components/hq/ui";
 
 type Preset = "today" | "yesterday" | "7d" | "30d" | "month" | "lastmonth" | "custom";
 const PRESETS: { value: Preset; label: string }[] = [
@@ -53,7 +55,7 @@ const Reports = () => {
   // The period lives in the address, so going back or reloading keeps it.
   const [params, setParams] = useSearchParams();
   const preset = (PRESETS.some((p) => p.value === params.get("p")) ? params.get("p") : "7d") as Preset;
-  const custom = { from: params.get("from") ?? ymd(new Date(Date.now() - 6 * DAY)), to: params.get("to") ?? ymd(new Date()) };
+  const custom = tidyDays(params.get("from"), params.get("to")) ?? { from: ymd(new Date(Date.now() - 6 * DAY)), to: ymd(new Date()) };
   const setPreset = (p: Preset) => setParams(p === "7d" ? {} : p === "custom" ? { p, ...custom } : { p }, { replace: true });
   const [sales, setSales] = useState<SaleRow[] | null>(null);
   const [prev, setPrev] = useState<SaleRow[]>([]);
@@ -222,12 +224,7 @@ const Reports = () => {
       <Pick bare label="Period" value={preset} onChange={(v) => setPreset(v as Preset)} options={PRESETS} />
     </>
   );
-  const dates = preset === "custom" && (
-    <div className="mt-2 flex gap-2">
-      <Field label="From" type="date" value={custom.from} max={custom.to} onChange={(e) => e.target.value && setParams({ p: "custom", ...custom, from: e.target.value }, { replace: true })} />
-      <Field label="To" type="date" value={custom.to} min={custom.from} max={ymd(new Date())} onChange={(e) => e.target.value && setParams({ p: "custom", ...custom, to: e.target.value }, { replace: true })} />
-    </div>
-  );
+  const dates = preset === "custom" && <div className="mb-3"><DayRange row key={custom.from + custom.to} value={custom} onShow={(d) => setParams({ p: "custom", ...d }, { replace: true })} /></div>;
 
   const dayName = (d: string) => (d === ymd(new Date()) ? "Today" : new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", ""));
   const openDay = (d: string) => navigate(d === ymd(new Date()) ? "/admin/sales" : `/admin/sales?day=${d}`);
@@ -269,7 +266,7 @@ const Reports = () => {
             <Box title="How they paid" icon={Cash} fold className="pad"><KV icon={Cash} k="Cash, after change">{formatPrice(pay.cash)}</KV><KV icon={Smartphone} k="Transfer">{formatPrice(pay.transfer)}</KV><KV icon={CreditCard} k="Card">{formatPrice(pay.card)}</KV></Box>
           </div>
           <Box s={16} m={24} o={6} icon={Users} fold={staff[0] ? names.get(staff[0].id) ?? true : true} title="Sellers">
-            {staff.length ? <ul className="q-rows">{staff.map((s) => <Row key={s.id} a={names.get(s.id) ?? "Staff"} b={[plural(s.sales, "sale"), `average ${formatPrice(Math.round(s.revenue / Math.max(1, s.sales)))}`, s.discounts > 0 && `${formatPrice(s.discounts)} discount`, s.refunds > 0 && plural(s.refunds, "refund")].filter(Boolean).join(", ")} v={formatPrice(s.revenue)} to={`/admin/staff/${s.id}`} />)}</ul> : <Empty title="No sales in this period." />}
+            {staff.length ? <ul className="q-rows">{staff.map((s) => <Row key={s.id} a={names.get(s.id) ?? "Staff"} b={[plural(s.sales, "sale"), `average ${formatPrice(Math.round(s.revenue / Math.max(1, s.sales)))}`, s.discounts > 0 && `${formatPrice(s.discounts)} discount`, s.refunds > 0 && plural(s.refunds, "refund")].filter(Boolean).join(", ")} v={formatPrice(s.revenue)} to={`/admin/staff/${s.id}${preset === "7d" ? "" : `?from=${ymd(from)}&to=${ymd(last)}`}`} />)}</ul> : <Empty title="No sales in this period." />}
           </Box>
           <Box s={8} m={24} o={7} className="A">
             <p className="q-k">Stock on the shelf</p>

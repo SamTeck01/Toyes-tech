@@ -5,13 +5,17 @@ import { toast } from "sonner";
 import { confirmAction } from "@/components/Confirm";
 import { Switch } from "@/components/ui/switch";
 import { useHQ, staffAdmin, type Role } from "@/hq/HQContext";
-import { fetchSales, startOfDay, type SaleRow } from "@/hq/data";
+import { fetchSales, ymd, type SaleRow } from "@/hq/data";
 import { supabase } from "@/lib/supabase";
 import { Plus } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
+import DayRange from "@/components/hq/DayRange";
+import { dayBounds, daysLabel, tidyDays, type Days } from "@/lib/days";
 import StaffForm, { type StaffPerson } from "@/components/hq/StaffForm";
-import { Top, Box, Row, Blocks, Failed, Empty, plural, shortStore } from "@/components/hq/ui";
+import { Top, Box, Row, Pick, Blocks, Failed, Empty, plural, shortStore } from "@/components/hq/ui";
 
+const PERIODS = [{ value: "today", label: "Today" }, { value: "7d", label: "7 days" }, { value: "30d", label: "30 days" }, { value: "custom", label: "Pick dates" }];
+const lastDays = (n: number): Days => { const d = new Date(); d.setDate(d.getDate() - n + 1); return { from: ymd(d), to: ymd(new Date()) }; };
 const JOB: Record<Role, string> = { super_admin: "Owner", manager: "Manager", cashier: "Cashier" };
 export const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
 
@@ -30,10 +34,19 @@ const Staff = () => {
     setFailed((f) => ({ ...f, list: !!error }));
     if (!error) setList((data ?? []) as StaffPerson[]);
   }, []);
-  const loadSales = useCallback(async () => {
-    try { setSales(await fetchSales({ from: startOfDay(6), limit: 20000 })); setUpdated(new Date()); setFailed((f) => ({ ...f, sales: false })); } catch { setFailed((f) => ({ ...f, sales: true })); }
-  }, []);
-  useEffect(() => { void load(); void loadSales(); }, [load, loadSales]);
+  const picked = tidyDays(params.get("from"), params.get("to"));
+  const period = picked ? "custom" : ["today", "30d"].find((p) => p === params.get("p")) ?? "7d";
+  const { from, to } = picked ?? lastDays(period === "today" ? 1 : period === "30d" ? 30 : 7);
+  const loadSales = useCallback(async (alive: () => boolean = () => true) => {
+    try {
+      const rows = await fetchSales({ ...dayBounds({ from, to }), limit: 20000 });
+      if (alive()) { setSales(rows); setUpdated(new Date()); setFailed((f) => ({ ...f, sales: false })); }
+    } catch { if (alive()) setFailed((f) => ({ ...f, sales: true })); }
+  }, [from, to]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { let on = true; setSales(null); setFailed((f) => ({ ...f, sales: false })); void loadSales(() => on); return () => { on = false; }; }, [loadSales]);
+  const setPeriod = (p: string) => setParams(p === "7d" ? {} : p === "custom" ? lastDays(7) : { p }, { replace: true });
+  const theirs = picked ? `?from=${from}&to=${to}` : period === "7d" ? "" : `?p=${period}`;
   useEffect(() => { if (params.get("new") === "1" && stores.length) { setAdding(true); setParams({}, { replace: true }); } }, [params, setParams, stores.length]);
 
   const sold = useMemo(() => {
@@ -61,7 +74,8 @@ const Staff = () => {
   return (
     <>
       <Helmet><title>Staff | Toyes Tech HQ</title></Helmet>
-      <Top title="Staff" sub="Last 7 days" asOf={updated}><button onClick={() => setAdding(true)} disabled={!stores.length} className="q-btn go"><Plus />Add staff</button></Top>
+      <Top title="Staff" sub={picked ? daysLabel(picked) : period === "today" ? "Sold today" : `Last ${period === "30d" ? 30 : 7} days`} asOf={updated}><Pick bare label="Period" value={period} onChange={setPeriod} options={PERIODS} /><button onClick={() => setAdding(true)} disabled={!stores.length} className="q-btn go"><Plus />Add staff</button></Top>
+      {picked && <div className="mb-3"><DayRange row key={from + to} value={picked} onShow={(d) => setParams(d, { replace: true })} /></div>}
       <div className="q-g">
         <Box s={16} m={24} className="li">
           {list === null || (sales === null && !failed.sales) ? (failed.list ? <Failed what="Staff" retry={() => void load()} /> : <Blocks rows={6} />) : working.length === 0 ? <Empty title="No staff yet.">Add a cashier so they can sign in to the POS.</Empty> : (
@@ -69,7 +83,7 @@ const Staff = () => {
               {failed.sales && <Failed what="Their sales" retry={() => void loadSales()} />}
               <ul className="q-rows">{working.map((s) => {
                 const x = of(s.id);
-                return <Row key={s.id} to={`/admin/staff/${s.id}`} lead={<span className="q-av mr-1">{initials(s.full_name)}</span>} a={s.full_name}
+                return <Row key={s.id} to={`/admin/staff/${s.id}${theirs}`} lead={<span className="q-av mr-1">{initials(s.full_name)}</span>} a={s.full_name}
                   b={<>{[s.role !== "cashier" && JOB[s.role], storeOf(s.store_id), x.n ? plural(x.n, "sale") : s.role === "cashier" && "no sales yet"].filter(Boolean).join(", ")}{x.v > 0 && <span className="q-prog !mb-1 !mt-2.5 max-w-[420px]"><i style={{ width: `${(x.v / top) * 100}%` }} /></span>}</>}
                   v={x.v ? <span className="q-fig">{formatPrice(x.v)}</span> : ""} />;
               })}</ul>

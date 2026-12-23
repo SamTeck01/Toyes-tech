@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { useHQ } from "@/hq/HQContext";
 import { supabase } from "@/lib/supabase";
 import { Clock, Edit3, Package, Receipt, TrendingUp, UserCard } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
 import { saleItems, paidBy, ymd } from "@/hq/data";
+import DayRange from "@/components/hq/DayRange";
+import { dayBounds, daysLabel, tidyDays, type Days } from "@/lib/days";
 import StaffForm, { canEditStaff, type StaffPerson } from "@/components/hq/StaffForm";
 import { Top, Box, Row, KV, Pick, Note, Blocks, Failed, Empty, clock, dayMonth, lenCls, plural, shortStore, payIcon } from "@/components/hq/ui";
 
-type Period = "today" | "7d" | "30d" | "all";
+type Period = "today" | "7d" | "30d" | "all" | "custom";
 type Line = { name: string; unit_price: number; unit_cost: number | null; quantity: number };
 type Sale = { id: string; receipt_no: string; created_at: string; total: number; discount: number; status: string; payments: { method: string; amount: number }[]; sale_lines: Line[] };
 type Bulk = { id: string; order_no: string; created_at: string; total: number; paid: number; status: string; bulk_order_lines: Line[] };
 
-const PERIODS: { value: Period; label: string }[] = [{ value: "today", label: "Today" }, { value: "7d", label: "7 days" }, { value: "30d", label: "30 days" }, { value: "all", label: "All time" }];
+const PERIODS: { value: Period; label: string }[] = [{ value: "today", label: "Today" }, { value: "7d", label: "7 days" }, { value: "30d", label: "30 days" }, { value: "all", label: "All time" }, { value: "custom", label: "Pick dates" }];
 const PAGE = 15;
 
 const startOf = (p: Period) => {
@@ -37,7 +39,12 @@ const StaffProfile = () => {
   const [failed, setFailed] = useState(false);
   const [again, setAgain] = useState(0);
   const [limit, setLimit] = useState(PAGE);
-  const [period, setPeriod] = useState<Period>("7d");
+  // The period lives in the address, so opening a sale and coming back keeps it.
+  const [params, setParams] = useSearchParams();
+  const picked = tidyDays(params.get("from"), params.get("to"));
+  const period = picked ? "custom" : ((PERIODS.some((p) => p.value === params.get("p") && p.value !== "custom") ? params.get("p") : "7d") as Period);
+  const week: Days = { from: ymd(new Date(startOf("7d"))), to: ymd(new Date()) };
+  const setPeriod = (p: Period) => setParams(p === "7d" ? {} : p === "custom" ? week : { p }, { replace: true });
   const [sales, setSales] = useState<Sale[] | null>(null);
   const [bulk, setBulk] = useState<Bulk[]>([]);
   const [updated, setUpdated] = useState<Date | null>(null);
@@ -51,16 +58,16 @@ const StaffProfile = () => {
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const from = startOf(period);
+      const { from, to } = picked ? dayBounds(picked) : { from: startOf(period), to: new Date(Date.now() + 86_400_000).toISOString() };
       const rows: Sale[] = [];
       for (let start = 0; start < 20000; start += 1000) {
         const { data, error } = await supabase!.from("sales").select("id,receipt_no,created_at,total,discount,status,payments,sale_lines(name,unit_price,unit_cost,quantity)")
-          .eq("cashier_id", id!).gte("created_at", from).order("created_at", { ascending: false }).order("id").range(start, start + 999);
+          .eq("cashier_id", id!).gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).order("id").range(start, start + 999);
         if (error || !data) { if (alive) setFailed(true); return; }
         rows.push(...(data as Sale[]));
         if (data.length < 1000) break;
       }
-      const { data: b } = await supabase!.from("bulk_orders").select("id,order_no,created_at,total,paid,status,bulk_order_lines(name,unit_price,unit_cost,quantity)").eq("cashier_id", id!).gte("created_at", from).order("created_at", { ascending: false });
+      const { data: b } = await supabase!.from("bulk_orders").select("id,order_no,created_at,total,paid,status,bulk_order_lines(name,unit_price,unit_cost,quantity)").eq("cashier_id", id!).gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false });
       if (!alive) return;
       setSales(rows.map((s) => ({ ...s, total: Number(s.total), discount: Number(s.discount) })));
       setBulk(((b ?? []) as Bulk[]).map((o) => ({ ...o, total: Number(o.total), paid: Number(o.paid) })));
@@ -72,7 +79,8 @@ const StaffProfile = () => {
     const t = setInterval(() => void load(), 10_000);
     const ch = supabase!.channel(`staff-${id}`).on("postgres_changes", { event: "INSERT", schema: "public", table: "sales", filter: `cashier_id=eq.${id}` }, () => void load()).subscribe();
     return () => { alive = false; clearInterval(t); void supabase!.removeChannel(ch); };
-  }, [id, period, again]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, period, picked?.from, picked?.to, again]);
 
   const done = (sales ?? []).filter((s) => s.status === "completed");
   const takings = done.reduce((s, x) => s + x.total, 0);
@@ -82,7 +90,7 @@ const StaffProfile = () => {
   const noCost = done.some((s) => missingCost(s.sale_lines)) || liveBulk.some((o) => missingCost(o.bulk_order_lines));
   const store = shortStore(stores.find((s) => s.id === person?.store_id)?.name ?? "");
   const job = { super_admin: "Owner, all stores", manager: `Manager, ${store} Store`, cashier: `Cashier, ${store} Store` };
-  const label = { today: "Sold today", "7d": "Sold in 7 days", "30d": "Sold in 30 days", all: "Sold so far" }[period];
+  const label = { today: "Sold today", "7d": "Sold in 7 days", "30d": "Sold in 30 days", all: "Sold so far", custom: picked ? `Sold ${picked.from === picked.to ? "on" : "from"} ${daysLabel(picked)}` : "" }[period];
   const today = new Date().toDateString();
   const when = (d: string) => `${new Date(d).toDateString() === today ? "Today" : dayMonth(d)}, ${clock(d)}`;
 
@@ -93,7 +101,8 @@ const StaffProfile = () => {
         <Pick bare label="Period" value={period} onChange={(v) => setPeriod(v as Period)} options={PERIODS} />
         {person && canEditStaff(person, isOwner) && <button className="q-btn" onClick={() => setEditing(true)}><Edit3 />Edit</button>}
       </Top>
-      <div className="q-g">
+      {picked && <DayRange row key={`${picked.from}${picked.to}`} value={picked} onShow={(d) => setParams(d, { replace: true })} />}
+      <div className={`q-g ${picked ? "mt-3" : ""}`}>
         <div className="q-col" style={{ "--s": 9, "--m": 24 } as React.CSSProperties}>
           <Box>
             <p className="q-k">{label}</p>

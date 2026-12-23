@@ -4,9 +4,11 @@ import { Helmet } from "react-helmet-async";
 import { toast } from "sonner";
 import { printReceipt } from "@/lib/printReceipt";
 import { useHQ, rpc } from "@/hq/HQContext";
-import { fetchSales, fetchStaffNames, startOfDay, asReceipt, takings, saleItems, paidBy, ymd, type SaleRow } from "@/hq/data";
+import { fetchSales, fetchStaffNames, asReceipt, takings, saleItems, paidBy, ymd, type SaleRow } from "@/hq/data";
 import { Calendar, Cash, Clock, CreditCard, Download, MapPin, Printer, RotateCcw, Smartphone, TrendingUp, User } from "@/components/icons";
 import { formatPrice } from "@/lib/format";
+import DayRange from "@/components/hq/DayRange";
+import { dayBounds, daysLabel, tidyDays, type Days } from "@/lib/days";
 import PosReceipt from "@/pages/pos/PosReceipt";
 import { Top, Box, Row, KV, Pick, Panel, Field, Blocks, Failed, Empty, Ic, clock, dayMonth, first, lenCls, plural, shortStore, payIcon } from "@/components/hq/ui";
 
@@ -21,7 +23,9 @@ const HQSales = () => {
   const [params, setParams] = useSearchParams();
   const today = ymd(new Date());
   const range = (params.get("range") ?? "") as Range | "";
-  const many = range === "week" || range === "month";
+  const picked = tidyDays(params.get("from"), params.get("to"), today);
+  const span: Days | null = picked ?? (range === "week" || range === "month" ? { from: shiftDay(today, -RANGES[range][1]), to: today } : null);
+  const many = !!span;
   const day = range === "yesterday" ? shiftDay(today, -1) : params.get("day") ?? today;
   const saleId = params.get("sale") ?? "";
   const [sales, setSales] = useState<SaleRow[] | null>(null);
@@ -37,9 +41,8 @@ const HQSales = () => {
 
   const load = async (alive = () => true) => {
     try {
-      const a = new Date(day + "T00:00:00"), b = new Date(a); b.setDate(b.getDate() + 1);
       const [s, n] = await Promise.all([
-        fetchSales({ from: many ? startOfDay(RANGES[range as Range][1]) : a.toISOString(), to: many ? undefined : b.toISOString(), storeId: storeId || undefined, limit: 20000 }),
+        fetchSales({ ...dayBounds(span ?? { from: day, to: day }), storeId: storeId || undefined, limit: 20000 }),
         fetchStaffNames(),
       ]);
       if (!alive()) return;
@@ -52,7 +55,7 @@ const HQSales = () => {
     void load(() => on);
     return () => { on = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [range, day, storeId]);
+  }, [span?.from, span?.to, day, storeId]);
   // Today keeps itself fresh, so a sale just made at a till shows up without a reload.
   useEffect(() => {
     if (many || day !== today) return;
@@ -60,10 +63,10 @@ const HQSales = () => {
     const t = setInterval(() => void load(() => on), 20_000);
     return () => { on = false; clearInterval(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [range, day, storeId, today]);
+  }, [many, day, storeId, today]);
 
   const set = (next: Record<string, string>) => setParams(next, { replace: true });
-  const period: Record<string, string> = many ? { range } : day === today ? {} : { day };
+  const period: Record<string, string> = picked ? picked : many ? { range } : day === today ? {} : { day };
   const pick = (id: string, page = false) => { setAsking(""); setParams({ ...period, sale: id }, { replace: !page }); };
   const choose = (next: Record<string, string>) => { setChoosing(false); set(next); };
 
@@ -85,7 +88,7 @@ const HQSales = () => {
   const discounts = done.reduce((t, s) => t + s.discount, 0);
   const unlisted = useMemo(() => done.flatMap((s) => s.sale_lines.filter((l) => !l.product_id).map((l, i) => ({ ...l, sale: s, key: s.id + i }))), [done]);
   const when = (s: SaleRow) => (many ? `${dayMonth(s.created_at)}, ${clock(s.created_at)}` : clock(s.created_at));
-  const title = many ? RANGES[range as Range][0] : longDay(day);
+  const title = picked ? daysLabel(picked) : many ? RANGES[range as Range][0] : longDay(day);
 
   const exportCsv = () => {
     const rows = [["Receipt", "Date", "Store", "Cashier", "Items", "Subtotal", "Discount", "Total", "Status", "Made offline"],
@@ -93,7 +96,7 @@ const HQSales = () => {
     const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv" }));
-    a.download = `toyes-sales-${many ? range : day}.csv`;
+    a.download = `toyes-sales-${span ? `${span.from}_to_${span.to}` : day}.csv`;
     a.click();
   };
 
@@ -156,7 +159,7 @@ const HQSales = () => {
       {phonePage && (
         <div className="q-ph">
           <header className="q-top"><button className="q-back" aria-label="Back to sales" onClick={() => set(period)}><Ic n="chev" /></button><div className="q-tt"><h1>Receipt</h1></div></header>
-          <div className="q-g"><Box className="li pad">{chosen ? receipt(chosen) : failed ? <Failed what="This receipt" retry={() => void load()} /> : sales ? <Empty title="That sale isn't in this day." /> : <Blocks />}</Box></div>
+          <div className="q-g"><Box className="li pad">{chosen ? receipt(chosen) : failed ? <Failed what="This receipt" retry={() => void load()} /> : sales ? <Empty title="That sale isn't in these days." /> : <Blocks />}</Box></div>
         </div>
       )}
       <div className={phonePage ? "q-lap" : ""}>
@@ -166,6 +169,7 @@ const HQSales = () => {
         </Top>
         <div className="q-g">
           <Box s={16} m={24} o={1} className="self-start">
+            <div className="q-ph"><button className="q-btn q w mb-2 mt-1.5" onClick={() => setChoosing(true)}><Calendar />See other days</button></div>
             {sales === null ? (failed ? <Failed what="Sales" retry={() => void load()} /> : <Blocks rows={8} />) : all.length === 0 ? <Empty title={day === today && !many ? "No sales yet today." : "No sales in this period."}>{day === today && !many && "They show here as soon as a till rings them up."}</Empty> : (
               <>
                 <div className="q-who" role="group" aria-label="Seller">
@@ -188,7 +192,6 @@ const HQSales = () => {
                 {list.length > limit && <button className="q-btn q w mt-3" onClick={() => setLimit(limit + PAGE)}>Show more, {list.length - limit} left</button>}
               </>
             )}
-            <div className="q-ph fx"><button className="q-btn" onClick={() => setChoosing(true)}><Calendar />See other days</button></div>
           </Box>
           {/* Two copies would print twice, so the phone page and this column never show together. */}
           {all.length > 0 && <div className="q-col" style={{ "--s": 8, "--m": 24, "--o": 2 } as React.CSSProperties}>{shown && <Box className="li pad q-lap">{receipt(shown)}</Box>}{summary(3)}</div>}
@@ -196,6 +199,9 @@ const HQSales = () => {
       </div>
 
       <Panel open={choosing} onClose={() => setChoosing(false)} title="Other days">
+        <h3 className="mt-3">From one day to another</h3>
+        <DayRange value={span ?? { from: day, to: day }} onShow={(d) => choose(d.from === d.to ? (d.to === today ? {} : { day: d.to }) : { from: d.from, to: d.to })} />
+        <h3 className="mt-6">Just one day</h3>
         <div className="mt-2 flex items-end gap-2">
           <Field label="Pick a day" type="date" className="flex-1" max={today} value={many ? "" : day} onChange={(e) => e.target.value && e.target.value <= today && choose(e.target.value === today ? {} : { day: e.target.value })} />
         </div>
